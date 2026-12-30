@@ -169,6 +169,11 @@
           <h1 id="pageTitle">JSON Formatter</h1>
           <p class="page-description" id="pageDescription">Format, validate, and minify JSON in a click.</p>
         </div>
+        <button class="btn palette-open" id="paletteOpen" type="button" aria-haspopup="dialog" aria-controls="paletteModal" aria-label="Search tools" title="Search tools (Ctrl/Cmd+K)">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+          <span>Search tools</span>
+          <kbd>⌘K</kbd>
+        </button>
         <button class="icon-btn theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Toggle color theme">
           <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
           <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
@@ -1487,6 +1492,23 @@
       </div>
 
       <span class="status" id="historyStatus" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <div class="shortcuts-backdrop palette-backdrop" id="paletteModal" hidden>
+    <div class="palette" role="dialog" aria-modal="true" aria-labelledby="paletteTitle" tabindex="-1">
+      <label class="palette-search" for="paletteInput">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+        <input id="paletteInput" type="text" placeholder="Search tools…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-controls="paletteList" aria-describedby="paletteHint">
+        <span class="sr-only" id="paletteTitle">Search tools</span>
+      </label>
+      <ul class="palette-list" id="paletteList" role="listbox" aria-label="Matching tools"></ul>
+      <p class="palette-empty" id="paletteEmpty" hidden>No tool matches that search.</p>
+      <div class="palette-foot" id="paletteHint">
+        <span><kbd>↑</kbd><kbd>↓</kbd> browse</span>
+        <span><kbd>Enter</kbd> open</span>
+        <span><kbd>Esc</kbd> close</span>
+      </div>
     </div>
   </div>
 

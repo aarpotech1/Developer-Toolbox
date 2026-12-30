@@ -256,6 +256,190 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Tool search command palette
+   * ------------------------------------------------------------------ */
+
+  // Tool name and description indexed for search, plus the icon used in the sidebar.
+  var PALETTE_INDEX = Object.keys(TOOLS).map(function (id) {
+    var navItem = document.querySelector('.nav-item[data-tool="' + id + '"]');
+    var iconUse = navItem ? navItem.querySelector('use') : null;
+    return {
+      id: id,
+      title: TOOLS[id].title,
+      description: TOOLS[id].description,
+      icon: iconUse ? iconUse.getAttribute('href') : '#i-search'
+    };
+  });
+
+  var paletteModal = $('paletteModal');
+  var paletteDialog = paletteModal ? paletteModal.querySelector('.palette') : null;
+  var paletteOpen = $('paletteOpen');
+  var paletteInput = $('paletteInput');
+  var paletteList = $('paletteList');
+  var paletteEmpty = $('paletteEmpty');
+  var paletteLastFocus = null;
+  var paletteMatches = [];
+  var paletteActive = 0;
+
+  function paletteFilter(query) {
+    var words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return PALETTE_INDEX.slice();
+    return PALETTE_INDEX.map(function (tool) {
+      var title = tool.title.toLowerCase();
+      var text = (tool.title + ' ' + tool.description).toLowerCase();
+      if (!words.every(function (word) { return text.indexOf(word) !== -1; })) return null;
+      var score = 0;
+      words.forEach(function (word) {
+        if (title.indexOf(word) === 0) score += 4;
+        else if (title.indexOf(word) !== -1) score += 2;
+        else score += 1;
+      });
+      return { tool: tool, score: score };
+    }).filter(Boolean).sort(function (a, b) {
+      return b.score - a.score;
+    }).map(function (entry) {
+      return entry.tool;
+    });
+  }
+
+  function palettePaint() {
+    paletteList.textContent = '';
+    paletteEmpty.hidden = paletteMatches.length > 0;
+    if (paletteActive >= paletteMatches.length) paletteActive = Math.max(0, paletteMatches.length - 1);
+
+    paletteMatches.forEach(function (tool, index) {
+      var item = document.createElement('li');
+      item.className = 'palette-option';
+      item.setAttribute('role', 'option');
+      item.setAttribute('id', 'palette-option-' + tool.id);
+      item.setAttribute('aria-selected', index === paletteActive ? 'true' : 'false');
+
+      var icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('class', 'icon');
+      icon.setAttribute('aria-hidden', 'true');
+      var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', tool.icon);
+      icon.appendChild(use);
+      item.appendChild(icon);
+
+      var copy = document.createElement('span');
+      copy.className = 'palette-option-copy';
+      var title = document.createElement('span');
+      title.className = 'palette-option-title';
+      title.textContent = tool.title;
+      copy.appendChild(title);
+      var desc = document.createElement('span');
+      desc.className = 'palette-option-desc';
+      desc.textContent = tool.description;
+      copy.appendChild(desc);
+      item.appendChild(copy);
+
+      item.addEventListener('mousemove', function () {
+        if (paletteActive === index) return;
+        paletteActive = index;
+        paletteMark();
+      });
+      item.addEventListener('click', function () {
+        paletteChoose(index);
+      });
+      paletteList.appendChild(item);
+    });
+
+    paletteMark();
+  }
+
+  function paletteMark() {
+    var options = paletteList.children;
+    for (var i = 0; i < options.length; i++) {
+      options[i].setAttribute('aria-selected', i === paletteActive ? 'true' : 'false');
+    }
+    if (options[paletteActive] && options[paletteActive].scrollIntoView) {
+      options[paletteActive].scrollIntoView({ block: 'nearest' });
+    }
+    paletteInput.setAttribute('aria-activedescendant', paletteMatches[paletteActive] ? 'palette-option-' + paletteMatches[paletteActive].id : '');
+  }
+
+  function paletteUpdate() {
+    paletteMatches = paletteFilter(paletteInput.value);
+    paletteActive = 0;
+    palettePaint();
+  }
+
+  function paletteChoose(index) {
+    var tool = paletteMatches[index];
+    if (!tool) return;
+    paletteClose();
+    showTool(tool.id, true);
+    var panel = $('panel-' + tool.id);
+    var focusTarget = panel ? panel.querySelector('textarea:not([readonly]), input:not([type="hidden"]):not([readonly]), select') : null;
+    if (focusTarget && focusTarget.focus) focusTarget.focus();
+  }
+
+  function paletteLaunch() {
+    if (!paletteModal || !paletteModal.hidden) return;
+    if (document.querySelector('.shortcuts-backdrop:not([hidden])')) return;
+    paletteLastFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
+    paletteInput.value = '';
+    paletteUpdate();
+    paletteModal.hidden = false;
+    document.body.classList.add('has-modal');
+    paletteInput.focus();
+  }
+
+  function paletteClose() {
+    if (!paletteModal || paletteModal.hidden) return;
+    paletteModal.hidden = true;
+    if (!document.querySelector('.shortcuts-backdrop:not([hidden])')) {
+      document.body.classList.remove('has-modal');
+    }
+    var target = paletteLastFocus && document.contains(paletteLastFocus) ? paletteLastFocus : paletteOpen;
+    paletteLastFocus = null;
+    if (target && target.focus) target.focus();
+  }
+
+  function initPalette() {
+    if (!paletteModal || !paletteDialog) return;
+    paletteOpen.addEventListener('click', paletteLaunch);
+    paletteModal.addEventListener('mousedown', function (event) {
+      if (event.target === paletteModal) paletteClose();
+    });
+    paletteInput.addEventListener('input', paletteUpdate);
+
+    paletteInput.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowDown' || event.key === 'Down') {
+        if (!paletteMatches.length) return;
+        event.preventDefault();
+        paletteActive = (paletteActive + 1) % paletteMatches.length;
+        paletteMark();
+      } else if (event.key === 'ArrowUp' || event.key === 'Up') {
+        if (!paletteMatches.length) return;
+        event.preventDefault();
+        paletteActive = (paletteActive - 1 + paletteMatches.length) % paletteMatches.length;
+        paletteMark();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        paletteChoose(paletteActive);
+      } else if (event.key === 'Escape' || event.key === 'Esc') {
+        event.preventDefault();
+        paletteClose();
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+      }
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && (event.key === 'k' || event.key === 'K')) {
+        event.preventDefault();
+        if (paletteModal.hidden) paletteLaunch();
+        else paletteClose();
+      } else if ((event.key === 'Escape' || event.key === 'Esc') && !paletteModal.hidden) {
+        event.preventDefault();
+        paletteClose();
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
    * JSON Formatter
    * ------------------------------------------------------------------ */
 
@@ -5209,6 +5393,7 @@
 
   initTheme();
   initNavigation();
+  initPalette();
   initRecent();
   initToolkit();
   initShortcuts();
