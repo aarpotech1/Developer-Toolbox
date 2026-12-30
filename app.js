@@ -159,6 +159,14 @@
       title: 'Diff Checker',
       description: 'Compare two blocks of text line by line, with added and removed lines highlighted.'
     },
+    regex: {
+      title: 'Regex Tester',
+      description: 'Test regular expressions live with highlighted matches, capture groups, and flag toggles.'
+    },
+    markdown: {
+      title: 'Markdown Previewer',
+      description: 'Write Markdown and see a live, safely rendered preview. Raw HTML is escaped and shown as text.'
+    },
     uuid: {
       title: 'UUID Generator',
       description: 'Generate random version 4 UUIDs in batches, ready to copy.'
@@ -170,6 +178,14 @@
     color: {
       title: 'Color Converter',
       description: 'Translate between HEX, RGB, HSL, and HSV in real time.'
+    },
+    cron: {
+      title: 'Cron Explainer',
+      description: 'Translate a five-field cron expression into plain English and see its next run times in your local time zone.'
+    },
+    finder: {
+      title: 'Free Tool Finder',
+      description: 'Search GitHub for free, open-source tools that fit a build, then generate a starter kit for the one you pick.'
     }
   };
 
@@ -1530,6 +1546,974 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Regex Tester
+   * ------------------------------------------------------------------ */
+
+  var regexPattern = $('regexPattern');
+  var regexText = $('regexText');
+  var regexTextMeta = $('regexTextMeta');
+  var regexFlagEcho = $('regexFlagEcho');
+  var regexFlagInputs = $$('[data-regex-flag]');
+  var regexStatus = $('regexStatus');
+  var regexPreview = $('regexPreview');
+  var regexMatchList = $('regexMatchList');
+  var regexMatchCount = $('regexMatchCount');
+  var regexEmpty = $('regexEmpty');
+  var regexEmptyIcon = $('regexEmptyIcon');
+  var regexEmptyTitle = $('regexEmptyTitle');
+  var regexEmptyText = $('regexEmptyText');
+  var regexMore = $('regexMore');
+  var regexSampleButtons = $$('[data-regex-sample]');
+  var REGEX_MATCH_LIMIT = 2000;
+
+  var REGEX_SAMPLES = {
+    emails: {
+      pattern: '[\\w.+-]+@[\\w-]+\\.[\\w.-]+',
+      flags: 'gi',
+      text: 'Contact ada@example.com or grace@dev.io for help.\nNot an email: hello@ or @example.com'
+    },
+    dates: {
+      pattern: '\\b(\\d{4})-(\\d{2})-(\\d{2})\\b',
+      flags: 'g',
+      text: 'Release 2025-01-15\nPatch 2025-02-03\nDraft due 2025-12-31'
+    },
+    hashtags: {
+      pattern: '#([A-Za-z][A-Za-z0-9_]*)',
+      flags: 'g',
+      text: 'Launch notes #devtools #regex\nIgnore #123 and # with no name.'
+    },
+    logLevels: {
+      pattern: '^(INFO|WARN|ERROR)\\b',
+      flags: 'gm',
+      text: 'INFO server started\nWARN cache miss\nERROR request failed\nINFO ready'
+    }
+  };
+
+  function currentRegexFlags() {
+    return regexFlagInputs
+      .filter(function (input) { return input.checked; })
+      .map(function (input) { return input.getAttribute('data-regex-flag'); })
+      .join('');
+  }
+
+  function advanceRegexIndex(text, index, unicode) {
+    if (!unicode) return index + 1;
+    if (index + 1 >= text.length) return index + 1;
+    var first = text.charCodeAt(index);
+    if (first >= 0xD800 && first <= 0xDBFF) {
+      var second = text.charCodeAt(index + 1);
+      if (second >= 0xDC00 && second <= 0xDFFF) return index + 2;
+    }
+    return index + 1;
+  }
+
+  function describeRegexError(error) {
+    var message = error && error.message ? error.message : String(error);
+    var cleaned = message.replace(/^Invalid regular expression:\s*\/[\s\S]*\/[a-z]*:\s*/i, '');
+    if (cleaned === message) {
+      cleaned = message.replace(/^Invalid regular expression:\s*/i, '');
+    }
+    cleaned = cleaned.replace(/\s+/g, ' ').trim();
+    return 'Invalid pattern: ' + (cleaned || 'the regular expression could not be compiled.');
+  }
+
+  function setRegexEmptyState(iconId, title, text, isError) {
+    var use = regexEmptyIcon.querySelector('use');
+    if (use) use.setAttribute('href', '#' + iconId);
+    regexEmptyTitle.textContent = title;
+    regexEmptyText.textContent = text;
+    regexEmpty.classList.toggle('is-error', isError);
+  }
+
+  function resetRegexMatches(iconId, title, text, isError) {
+    regexMatchList.hidden = true;
+    regexMatchList.textContent = '';
+    regexMore.hidden = true;
+    regexMore.textContent = '';
+    regexEmpty.hidden = false;
+    setRegexEmptyState(iconId, title, text, isError);
+    regexMatchCount.textContent = '0 matches';
+  }
+
+  function buildRegexPreview(text, matches) {
+    regexPreview.textContent = '';
+
+    if (text === '') {
+      var placeholder = document.createElement('span');
+      placeholder.className = 'regex-preview-placeholder';
+      placeholder.textContent = 'Test text will appear here, with matches highlighted.';
+      regexPreview.appendChild(placeholder);
+      return;
+    }
+
+    var fragment = document.createDocumentFragment();
+    var cursor = 0;
+
+    matches.forEach(function (match) {
+      var start = match.index;
+      var end = start + match.text.length;
+
+      if (start > cursor) {
+        fragment.appendChild(document.createTextNode(text.slice(cursor, start)));
+      }
+
+      if (match.text.length === 0) {
+        var zero = document.createElement('mark');
+        zero.className = 'regex-hit regex-hit-zero';
+        zero.setAttribute('aria-label', 'Empty match');
+        zero.title = 'Empty match';
+        fragment.appendChild(zero);
+      } else {
+        var mark = document.createElement('mark');
+        mark.className = 'regex-hit';
+        mark.textContent = text.slice(start, end);
+        fragment.appendChild(mark);
+      }
+
+      if (end > cursor) cursor = end;
+    });
+
+    if (cursor < text.length) {
+      fragment.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+
+    regexPreview.appendChild(fragment);
+  }
+
+  function renderRegexMatches(matches) {
+    regexMatchList.textContent = '';
+    var fragment = document.createDocumentFragment();
+
+    matches.forEach(function (match, index) {
+      var card = document.createElement('div');
+      card.className = 'regex-match';
+
+      var head = document.createElement('div');
+      head.className = 'regex-match-head';
+
+      var number = document.createElement('span');
+      number.className = 'regex-match-no';
+      number.textContent = '#' + (index + 1);
+
+      var position = document.createElement('span');
+      position.className = 'regex-match-index';
+      position.textContent = 'index ' + match.index;
+
+      head.appendChild(number);
+      head.appendChild(position);
+
+      var matchedText = document.createElement('code');
+      matchedText.className = 'regex-match-text';
+      if (match.text === '') {
+        matchedText.classList.add('is-empty');
+        matchedText.textContent = '(empty match)';
+      } else {
+        matchedText.textContent = match.text;
+      }
+
+      card.appendChild(head);
+      card.appendChild(matchedText);
+
+      if (match.groups.length > 0) {
+        var groups = document.createElement('div');
+        groups.className = 'regex-groups';
+
+        match.groups.forEach(function (value, groupIndex) {
+          var row = document.createElement('div');
+          row.className = 'regex-group';
+
+          var label = document.createElement('span');
+          label.className = 'regex-group-no';
+          label.textContent = 'Group ' + (groupIndex + 1);
+
+          var groupValue = document.createElement('code');
+          groupValue.className = 'regex-group-value';
+          if (value === undefined) {
+            groupValue.classList.add('is-empty');
+            groupValue.textContent = 'undefined';
+          } else if (value === '') {
+            groupValue.classList.add('is-empty');
+            groupValue.textContent = '(empty)';
+          } else {
+            groupValue.textContent = value;
+          }
+
+          row.appendChild(label);
+          row.appendChild(groupValue);
+          groups.appendChild(row);
+        });
+
+        card.appendChild(groups);
+      }
+
+      fragment.appendChild(card);
+    });
+
+    regexMatchList.appendChild(fragment);
+  }
+
+  function runRegex() {
+    var pattern = regexPattern.value;
+    var flags = currentRegexFlags();
+    var text = regexText.value;
+
+    regexFlagEcho.textContent = '/' + flags;
+    regexTextMeta.textContent = formatCount(countChars(text), 'character');
+
+    if (pattern === '') {
+      buildRegexPreview(text, []);
+      resetRegexMatches('#i-search', 'No matches yet', 'Enter a pattern and some test text to see matches here.', false);
+      setStatus(regexStatus, 'Enter a pattern to start testing.');
+      return;
+    }
+
+    var regex;
+    try {
+      regex = new RegExp(pattern, flags);
+    } catch (error) {
+      buildRegexPreview(text, []);
+      resetRegexMatches('#i-circle-alert', 'Pattern error', 'Fix the pattern above to see matches.', true);
+      setStatus(regexStatus, describeRegexError(error), 'error');
+      return;
+    }
+
+    if (text === '') {
+      buildRegexPreview('', []);
+      resetRegexMatches('#i-search', 'Add test text to run this pattern', 'Type or paste some text above to see matches highlighted.', false);
+      setStatus(regexStatus, 'Pattern is valid — add test text to see matches.');
+      return;
+    }
+
+    var matches = [];
+    var truncated = false;
+
+    try {
+      if (flags.indexOf('g') !== -1) {
+        var match;
+        while ((match = regex.exec(text)) !== null) {
+          if (matches.length >= REGEX_MATCH_LIMIT) {
+            truncated = true;
+            break;
+          }
+          matches.push({ index: match.index, text: match[0], groups: match.slice(1) });
+          if (match[0] === '') {
+            regex.lastIndex = advanceRegexIndex(text, regex.lastIndex, flags.indexOf('u') !== -1);
+          }
+        }
+      } else {
+        var single = regex.exec(text);
+        if (single) {
+          matches.push({ index: single.index, text: single[0], groups: single.slice(1) });
+        }
+      }
+    } catch (error) {
+      buildRegexPreview(text, []);
+      resetRegexMatches('#i-circle-alert', 'Couldn’t run this pattern', 'Try simplifying the pattern or flags.', true);
+      setStatus(regexStatus, 'Couldn’t run this pattern: ' + (error && error.message ? error.message : 'unknown error'), 'error');
+      return;
+    }
+
+    var count = matches.length;
+
+    if (count === 0) {
+      buildRegexPreview(text, []);
+      resetRegexMatches('#i-search', 'No matches found', 'Try a different pattern, flags, or test text.', false);
+      setStatus(regexStatus, 'No matches found.');
+      return;
+    }
+
+    buildRegexPreview(text, matches);
+    regexEmpty.hidden = true;
+    regexMatchList.hidden = false;
+    renderRegexMatches(matches);
+
+    if (truncated) {
+      regexMatchCount.textContent = REGEX_MATCH_LIMIT.toLocaleString() + '+ matches';
+      regexMore.hidden = false;
+      regexMore.textContent = 'Showing the first ' + REGEX_MATCH_LIMIT.toLocaleString() +
+        ' matches. Narrow the pattern or test text to see the rest.';
+    } else {
+      regexMatchCount.textContent = formatCount(count, 'match');
+      regexMore.hidden = true;
+      regexMore.textContent = '';
+    }
+
+    if (flags.indexOf('g') === -1) {
+      setStatus(regexStatus, formatCount(count, 'match') + ' found · enable g to find every match.', 'ok');
+    } else {
+      setStatus(
+        regexStatus,
+        truncated ? 'Showing the first ' + REGEX_MATCH_LIMIT.toLocaleString() + ' matches.' : formatCount(count, 'match') + ' found.',
+        'ok'
+      );
+    }
+  }
+
+  function loadRegexSample(name) {
+    var sample = REGEX_SAMPLES[name];
+    if (!sample) return;
+
+    regexPattern.value = sample.pattern;
+    regexFlagInputs.forEach(function (input) {
+      input.checked = sample.flags.indexOf(input.getAttribute('data-regex-flag')) !== -1;
+    });
+    regexText.value = sample.text;
+    runRegex();
+  }
+
+  function initRegex() {
+    regexPattern.addEventListener('input', runRegex);
+    regexText.addEventListener('input', runRegex);
+    regexFlagInputs.forEach(function (input) {
+      input.addEventListener('change', runRegex);
+    });
+    regexSampleButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        loadRegexSample(button.getAttribute('data-regex-sample'));
+      });
+    });
+    runRegex();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Markdown Previewer
+   * ------------------------------------------------------------------ */
+
+  var markdownInput = $('markdownInput');
+  var markdownInputMeta = $('markdownInputMeta');
+  var markdownPreview = $('markdownPreview');
+  var markdownEmpty = $('markdownEmpty');
+  var markdownBody = $('markdownBody');
+  var markdownHtml = $('markdownHtml');
+  var markdownCopy = $('markdownCopy');
+  var MARKDOWN_ESCAPABLE = '\\`*_{}[]()#+-.!|>~<';
+
+  function escapeMarkdownHtml(value) {
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/\uE000/g, '&#xE000;')
+      .replace(/\uE001/g, '&#xE001;');
+  }
+
+  function findMarkdownClosingBackticks(text, start, runLength) {
+    var i = start;
+    while (i < text.length) {
+      if (text.charAt(i) === '`') {
+        var run = 1;
+        while (text.charAt(i + run) === '`') run += 1;
+        if (run === runLength) return i;
+        i += run;
+      } else {
+        i += 1;
+      }
+    }
+    return -1;
+  }
+
+  function sanitizeMarkdownUrl(rawUrl) {
+    var url = String(rawUrl).replace(/[\u0000-\u001F\u007F]/g, '').trim();
+    if (url === '') return '';
+    var scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(url);
+    if (scheme) {
+      var name = scheme[1].toLowerCase();
+      if (name !== 'http' && name !== 'https' && name !== 'mailto' && name !== 'tel' && name !== 'ftp') {
+        return '#';
+      }
+    }
+    return url;
+  }
+
+  function parseMarkdownAutolink(text, start) {
+    var close = text.indexOf('>', start + 1);
+    if (close === -1) return null;
+    var inner = text.slice(start + 1, close);
+    if (inner === '' || /[\s<>]/.test(inner)) return null;
+
+    if (/^https?:\/\/[^\s<>]+$/i.test(inner)) {
+      return { url: sanitizeMarkdownUrl(inner), label: inner, external: true, nextIndex: close + 1 };
+    }
+    if (/^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/.test(inner)) {
+      return { url: 'mailto:' + inner, label: inner, external: false, nextIndex: close + 1 };
+    }
+    return null;
+  }
+
+  function parseMarkdownLink(text, start) {
+    var depth = 0;
+    var i = start;
+    for (; i < text.length; i += 1) {
+      var ch = text.charAt(i);
+      if (ch === '\\') {
+        i += 1;
+      } else if (ch === '[') {
+        depth += 1;
+      } else if (ch === ']') {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+    if (depth !== 0 || text.charAt(i + 1) !== '(') return null;
+
+    var label = text.slice(start + 1, i);
+    var j = i + 2;
+    while (j < text.length && /[ \t\n]/.test(text.charAt(j))) j += 1;
+
+    var url = '';
+    if (text.charAt(j) === '<') {
+      var closeAngle = text.indexOf('>', j + 1);
+      if (closeAngle === -1) return null;
+      url = text.slice(j + 1, closeAngle);
+      if (/[\n<>]/.test(url)) return null;
+      j = closeAngle + 1;
+    } else {
+      var urlStart = j;
+      var parenDepth = 0;
+      while (j < text.length) {
+        var c = text.charAt(j);
+        if (c === '\\' && j + 1 < text.length) {
+          j += 2;
+          continue;
+        }
+        if (c === '(') {
+          parenDepth += 1;
+          j += 1;
+          continue;
+        }
+        if (c === ')') {
+          if (parenDepth === 0) break;
+          parenDepth -= 1;
+          j += 1;
+          continue;
+        }
+        if (/\s/.test(c)) break;
+        j += 1;
+      }
+      url = text.slice(urlStart, j);
+    }
+
+    while (j < text.length && /[ \t\n]/.test(text.charAt(j))) j += 1;
+
+    var title = '';
+    var quote = text.charAt(j);
+    if (quote === '"' || quote === "'" || quote === '(') {
+      var closeQuote = quote === '(' ? ')' : quote;
+      var titleStart = j + 1;
+      j = titleStart;
+      while (j < text.length && text.charAt(j) !== closeQuote) {
+        if (text.charAt(j) === '\\' && j + 1 < text.length) {
+          j += 2;
+        } else {
+          j += 1;
+        }
+      }
+      if (j >= text.length) return null;
+      title = text.slice(titleStart, j).replace(/\\(["'()\\])/g, '$1');
+      j += 1;
+      while (j < text.length && /[ \t\n]/.test(text.charAt(j))) j += 1;
+    }
+
+    if (text.charAt(j) !== ')') return null;
+
+    url = url.replace(/\\([\\()<>])/g, '$1');
+    var safeUrl = sanitizeMarkdownUrl(url);
+    return {
+      label: label,
+      url: safeUrl,
+      title: title,
+      external: /^https?:\/\//i.test(safeUrl),
+      nextIndex: j + 1
+    };
+  }
+
+  function applyMarkdownEmphasis(text) {
+    text = text.replace(/\*\*\*([\s\S]+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+    text = text.replace(/(^|[^\w])___([\s\S]+?)___(?!\w)/g, '$1<strong><em>$2</em></strong>');
+    text = text.replace(/\*\*([\s\S]+?)\*\*(?!\*)/g, '<strong>$1</strong>');
+    text = text.replace(/(^|[^\w])__([\s\S]+?)__(?!\w)/g, '$1<strong>$2</strong>');
+    text = text.replace(/\*([^*]+?)\*/g, '<em>$1</em>');
+    text = text.replace(/(^|[^\w])_([^_]+?)_(?!\w)/g, '$1<em>$2</em>');
+    return text;
+  }
+
+  function parseMarkdownInline(text) {
+    var tokens = [];
+    var buffer = '';
+    var i = 0;
+
+    function addToken(html) {
+      var key = '\uE000' + tokens.length + '\uE001';
+      tokens.push(html);
+      buffer += key;
+    }
+
+    while (i < text.length) {
+      var ch = text.charAt(i);
+
+      if (ch === '\\' && i + 1 < text.length && MARKDOWN_ESCAPABLE.indexOf(text.charAt(i + 1)) !== -1) {
+        addToken(escapeMarkdownHtml(text.charAt(i + 1)));
+        i += 2;
+        continue;
+      }
+
+      if (ch === '`') {
+        var run = 1;
+        while (text.charAt(i + run) === '`') run += 1;
+        var close = findMarkdownClosingBackticks(text, i + run, run);
+        if (close !== -1) {
+          var code = text.slice(i + run, close).replace(/\n/g, ' ');
+          if (code.length >= 2 && code.charAt(0) === ' ' && code.charAt(code.length - 1) === ' ' && /[^ ]/.test(code)) {
+            code = code.slice(1, -1);
+          }
+          addToken('<code>' + escapeMarkdownHtml(code) + '</code>');
+          i = close + run;
+          continue;
+        }
+        buffer += escapeMarkdownHtml(text.slice(i, i + run));
+        i += run;
+        continue;
+      }
+
+      if (ch === '[') {
+        var link = parseMarkdownLink(text, i);
+        if (link) {
+          var labelHtml = parseMarkdownInline(link.label);
+          var titleAttr = link.title ? ' title="' + escapeMarkdownHtml(link.title) + '"' : '';
+          addToken(
+            '<a href="' + escapeMarkdownHtml(link.url) + '"' + titleAttr +
+            (link.external ? ' target="_blank" rel="noopener noreferrer"' : '') +
+            '>' + labelHtml + '</a>'
+          );
+          i = link.nextIndex;
+          continue;
+        }
+      }
+
+      if (ch === '<') {
+        var auto = parseMarkdownAutolink(text, i);
+        if (auto) {
+          addToken(
+            '<a href="' + escapeMarkdownHtml(auto.url) + '"' +
+            (auto.external ? ' target="_blank" rel="noopener noreferrer"' : '') +
+            '>' + escapeMarkdownHtml(auto.label) + '</a>'
+          );
+          i = auto.nextIndex;
+          continue;
+        }
+      }
+
+      buffer += escapeMarkdownHtml(ch);
+      i += 1;
+    }
+
+    var html = applyMarkdownEmphasis(buffer);
+    return html.replace(/\uE000(\d+)\uE001/g, function (match, index) {
+      var token = tokens[Number(index)];
+      return token === undefined ? '' : token;
+    });
+  }
+
+  function matchMarkdownFence(line) {
+    var fence = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!fence) return null;
+    var marker = fence[2];
+    if (marker.charAt(0) === '`' && fence[3].indexOf('`') !== -1) return null;
+    return { char: marker.charAt(0), length: marker.length, info: fence[3].trim() };
+  }
+
+  function isClosingMarkdownFence(line, char, minLength) {
+    var trimmed = line.replace(/^ {0,3}/, '');
+    var count = 0;
+    while (count < trimmed.length && trimmed.charAt(count) === char) count += 1;
+    return count >= minLength && /^[ \t]*$/.test(trimmed.slice(count));
+  }
+
+  function matchMarkdownHeading(line) {
+    var heading = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+    if (!heading) return null;
+    return {
+      level: heading[1].length,
+      text: (heading[2] || '').replace(/[ \t]+#+[ \t]*$/, '').trim()
+    };
+  }
+
+  function countMarkdownIndent(line) {
+    var indent = /^ */.exec(line);
+    return indent ? indent[0].length : 0;
+  }
+
+  function matchMarkdownListItem(line) {
+    var item = /^( *)([-+*]|(\d{1,9})([.)]))[ \t]+(.*)$/.exec(line);
+    if (!item) return null;
+    var ordered = item[3] !== undefined;
+    return {
+      indent: item[1].length,
+      ordered: ordered,
+      startNumber: ordered ? parseInt(item[3], 10) : null,
+      content: item[5]
+    };
+  }
+
+  function isMarkdownListStart(line) {
+    var item = matchMarkdownListItem(line);
+    return !!item && item.indent <= 3;
+  }
+
+  function splitMarkdownTableRow(line) {
+    var text = line.trim();
+    var cells = [];
+    var current = '';
+    var codeTickLength = 0;
+    var i = 0;
+
+    while (i < text.length) {
+      var ch = text.charAt(i);
+      if (ch === '\\' && i + 1 < text.length) {
+        current += ch + text.charAt(i + 1);
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        var run = 1;
+        while (i + run < text.length && text.charAt(i + run) === '`') run += 1;
+        if (codeTickLength === 0) codeTickLength = run;
+        else if (run === codeTickLength) codeTickLength = 0;
+        current += text.slice(i, i + run);
+        i += run;
+        continue;
+      }
+      if (ch === '|' && codeTickLength === 0) {
+        cells.push(current);
+        current = '';
+        i += 1;
+        continue;
+      }
+      current += ch;
+      i += 1;
+    }
+    cells.push(current);
+
+    if (cells.length > 0 && cells[0].trim() === '') cells.shift();
+    if (cells.length > 0 && cells[cells.length - 1].trim() === '') cells.pop();
+    return cells.map(function (cell) { return cell.trim(); });
+  }
+
+  function parseMarkdownTableDelimiter(line) {
+    if (line.indexOf('-') === -1) return null;
+    var cells = splitMarkdownTableRow(line);
+    if (cells.length === 0) return null;
+    var alignments = [];
+
+    for (var i = 0; i < cells.length; i += 1) {
+      var match = /^(:?)(-{3,})(:?)$/.exec(cells[i]);
+      if (!match) return null;
+      if (match[1] && match[3]) alignments.push('center');
+      else if (match[1]) alignments.push('left');
+      else if (match[3]) alignments.push('right');
+      else alignments.push('');
+    }
+    return alignments;
+  }
+
+  function isMarkdownTableStart(lines, index) {
+    if (index + 1 >= lines.length) return false;
+    var headerLine = lines[index];
+    if (headerLine.indexOf('|') === -1) return false;
+    var alignments = parseMarkdownTableDelimiter(lines[index + 1]);
+    if (!alignments) return false;
+    return splitMarkdownTableRow(headerLine).length === alignments.length;
+  }
+
+  function isMarkdownBlockStart(lines, index) {
+    var line = lines[index];
+    return !!matchMarkdownFence(line) ||
+      !!matchMarkdownHeading(line) ||
+      /^ {0,3}>/.test(line) ||
+      isMarkdownListStart(line) ||
+      isMarkdownTableStart(lines, index);
+  }
+
+  function makeMarkdownListItem(content) {
+    var task = false;
+    var checked = false;
+    var taskMatch = /^\[([ xX])\](?:\s+([\s\S]*))?$/.exec(content);
+    if (taskMatch) {
+      task = true;
+      checked = taskMatch[1] !== ' ';
+      content = taskMatch[2] || '';
+    }
+    return { content: content, task: task, checked: checked, children: [] };
+  }
+
+  function buildMarkdownListTree(entries) {
+    var roots = [];
+    var stack = [];
+
+    entries.forEach(function (entry) {
+      while (stack.length > 0 && entry.indent < stack[stack.length - 1].indent) stack.pop();
+      var frame = stack.length > 0 ? stack[stack.length - 1] : null;
+
+      if (frame && entry.indent === frame.indent && frame.list.ordered === entry.ordered) {
+        frame.list.items.push(makeMarkdownListItem(entry.content));
+        return;
+      }
+
+      if (frame && entry.indent === frame.indent) {
+        stack.pop();
+        frame = stack.length > 0 ? stack[stack.length - 1] : null;
+      }
+
+      var newList = {
+        ordered: entry.ordered,
+        start: entry.startNumber,
+        items: [makeMarkdownListItem(entry.content)]
+      };
+
+      if (frame) {
+        var parentItem = frame.list.items[frame.list.items.length - 1];
+        if (parentItem) {
+          parentItem.children.push(newList);
+          stack.push({ indent: entry.indent, list: newList });
+          return;
+        }
+      }
+
+      roots.push(newList);
+      stack.push({ indent: entry.indent, list: newList });
+    });
+
+    return roots;
+  }
+
+  function renderMarkdownList(list) {
+    var tag = list.ordered ? 'ol' : 'ul';
+    var allTasks = list.items.length > 0 && list.items.every(function (item) { return item.task; });
+    var attrs = '';
+    if (list.ordered && list.start !== null && list.start !== 1) attrs += ' start="' + list.start + '"';
+    if (allTasks) attrs += ' class="task-list"';
+
+    var html = '<' + tag + attrs + '>';
+    list.items.forEach(function (item) {
+      var content = parseMarkdownInline(item.content);
+      if (item.task) {
+        content = '<input type="checkbox" disabled' + (item.checked ? ' checked' : '') + '>' + (content ? ' ' + content : '');
+      }
+      html += '<li' + (item.task ? ' class="task-list-item"' : '') + '>' + content;
+      item.children.forEach(function (child) {
+        html += renderMarkdownList(child);
+      });
+      html += '</li>';
+    });
+    return html + '</' + tag + '>';
+  }
+
+  function parseMarkdownListBlock(lines, startIndex) {
+    var entries = [];
+    var i = startIndex;
+    var baseIndent = null;
+
+    while (i < lines.length) {
+      var line = lines[i];
+
+      if (line.trim() === '') {
+        var j = i + 1;
+        while (j < lines.length && lines[j].trim() === '') j += 1;
+        if (j < lines.length) {
+          var nextItem = matchMarkdownListItem(lines[j]);
+          var nextIndented = baseIndent !== null && countMarkdownIndent(lines[j]) > baseIndent;
+          if (nextItem || nextIndented) {
+            i = j;
+            continue;
+          }
+        }
+        break;
+      }
+
+      var item = matchMarkdownListItem(line);
+      if (item) {
+        if (baseIndent === null) baseIndent = item.indent;
+        entries.push({
+          indent: item.indent,
+          ordered: item.ordered,
+          startNumber: item.startNumber,
+          content: item.content
+        });
+        i += 1;
+        continue;
+      }
+
+      if (baseIndent !== null && countMarkdownIndent(line) > baseIndent) {
+        entries[entries.length - 1].content += '\n' + line.trim();
+        i += 1;
+        continue;
+      }
+
+      break;
+    }
+
+    var lists = buildMarkdownListTree(entries);
+    return {
+      html: lists.map(renderMarkdownList).join(''),
+      nextIndex: i
+    };
+  }
+
+  function renderMarkdownTableCell(tag, content, alignment) {
+    var style = alignment ? ' style="text-align:' + alignment + '"' : '';
+    return '<' + tag + style + '>' + parseMarkdownInline(content) + '</' + tag + '>';
+  }
+
+  function parseMarkdownTable(lines, startIndex) {
+    var headerCells = splitMarkdownTableRow(lines[startIndex]);
+    var alignments = parseMarkdownTableDelimiter(lines[startIndex + 1]) || [];
+    var columnCount = headerCells.length;
+    var rowIndex = startIndex + 2;
+    var bodyRows = [];
+
+    while (rowIndex < lines.length) {
+      var rowLine = lines[rowIndex];
+      if (rowLine.trim() === '' || rowLine.indexOf('|') === -1) break;
+      if (matchMarkdownFence(rowLine) || matchMarkdownHeading(rowLine) || /^ {0,3}>/.test(rowLine)) break;
+      bodyRows.push(splitMarkdownTableRow(rowLine));
+      rowIndex += 1;
+    }
+
+    var html = '<div class="table-wrap"><table><thead><tr>';
+    headerCells.forEach(function (cell, index) {
+      html += renderMarkdownTableCell('th', cell, alignments[index] || '');
+    });
+    html += '</tr></thead>';
+
+    if (bodyRows.length > 0) {
+      html += '<tbody>';
+      bodyRows.forEach(function (row) {
+        html += '<tr>';
+        for (var c = 0; c < columnCount; c += 1) {
+          html += renderMarkdownTableCell('td', row[c] !== undefined ? row[c] : '', alignments[c] || '');
+        }
+        html += '</tr>';
+      });
+      html += '</tbody>';
+    }
+
+    html += '</table></div>';
+    return { html: html, nextIndex: rowIndex };
+  }
+
+  function parseMarkdownBlocks(lines) {
+    var html = '';
+    var i = 0;
+
+    while (i < lines.length) {
+      var line = lines[i];
+      if (line.trim() === '') {
+        i += 1;
+        continue;
+      }
+
+      var fence = matchMarkdownFence(line);
+      if (fence) {
+        i += 1;
+        var codeLines = [];
+        while (i < lines.length && !isClosingMarkdownFence(lines[i], fence.char, fence.length)) {
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) i += 1;
+
+        var language = '';
+        if (fence.info) {
+          language = fence.info.split(/\s+/)[0].replace(/[^A-Za-z0-9_+#.-]/g, '');
+        }
+        html += '<pre><code' + (language ? ' class="language-' + escapeMarkdownHtml(language) + '"' : '') + '>' +
+          escapeMarkdownHtml(codeLines.join('\n')) + '</code></pre>\n';
+        continue;
+      }
+
+      var heading = matchMarkdownHeading(line);
+      if (heading) {
+        html += '<h' + heading.level + '>' + parseMarkdownInline(heading.text) + '</h' + heading.level + '>\n';
+        i += 1;
+        continue;
+      }
+
+      if (/^ {0,3}>/.test(line)) {
+        var quoteLines = [];
+        while (i < lines.length) {
+          var quote = /^ {0,3}> ?(.*)$/.exec(lines[i]);
+          if (!quote) break;
+          quoteLines.push(quote[1]);
+          i += 1;
+        }
+        html += '<blockquote>\n' + parseMarkdownBlocks(quoteLines) + '</blockquote>\n';
+        continue;
+      }
+
+      if (isMarkdownListStart(line)) {
+        var listResult = parseMarkdownListBlock(lines, i);
+        html += listResult.html + '\n';
+        i = listResult.nextIndex;
+        continue;
+      }
+
+      if (isMarkdownTableStart(lines, i)) {
+        var tableResult = parseMarkdownTable(lines, i);
+        html += tableResult.html + '\n';
+        i = tableResult.nextIndex;
+        continue;
+      }
+
+      var paragraphLines = [line];
+      i += 1;
+      while (i < lines.length && lines[i].trim() !== '' && !isMarkdownBlockStart(lines, i)) {
+        paragraphLines.push(lines[i]);
+        i += 1;
+      }
+      html += '<p>' + parseMarkdownInline(paragraphLines.join('\n')) + '</p>\n';
+    }
+
+    return html;
+  }
+
+  function renderMarkdown(source) {
+    var normalized = String(source).replace(/\r\n?/g, '\n');
+    if (normalized.trim() === '') return '';
+    return parseMarkdownBlocks(normalized.split('\n'));
+  }
+
+  function updateMarkdown() {
+    var source = markdownInput.value;
+    markdownInputMeta.textContent = formatCount(countChars(source), 'character');
+
+    var html = renderMarkdown(source);
+    markdownPreview.scrollTop = 0;
+
+    if (html === '') {
+      markdownEmpty.hidden = false;
+      markdownBody.hidden = true;
+      markdownBody.textContent = '';
+      markdownHtml.value = '';
+      markdownCopy.disabled = true;
+      markdownCopy.title = 'Nothing to copy yet';
+    } else {
+      markdownEmpty.hidden = true;
+      markdownBody.hidden = false;
+      markdownBody.innerHTML = html;
+      markdownHtml.value = html;
+      markdownCopy.disabled = false;
+      markdownCopy.title = 'Copy the rendered HTML';
+    }
+  }
+
+  function initMarkdown() {
+    markdownInput.addEventListener('input', updateMarkdown);
+    updateMarkdown();
+  }
+
+  /* ------------------------------------------------------------------ *
    * UUID Generator
    * ------------------------------------------------------------------ */
 
@@ -2032,6 +3016,882 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Cron Explainer
+   * ------------------------------------------------------------------ */
+
+  var cronExpression = $('cronExpression');
+  var cronStatus = $('cronStatus');
+  var cronResults = $('cronResults');
+  var cronSentence = $('cronSentence');
+  var cronNextList = $('cronNextList');
+  var cronZone = $('cronZone');
+  var cronPresetButtons = $$('[data-cron-preset]');
+  var CRON_MAX_DAYS = 366 * 100;
+
+  var CRON_MONTH_NAMES = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+  var CRON_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var CRON_MONTH_ALIASES = {
+    JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6,
+    JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12
+  };
+  var CRON_DAY_ALIASES = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+  var CRON_FIELD_DEFS = [
+    { key: 'minute', label: 'Minute', min: 0, max: 59, names: null, normalize: null },
+    { key: 'hour', label: 'Hour', min: 0, max: 23, names: null, normalize: null },
+    { key: 'dom', label: 'Day of month', min: 1, max: 31, names: null, normalize: null },
+    { key: 'month', label: 'Month', min: 1, max: 12, names: CRON_MONTH_ALIASES, normalize: null },
+    {
+      key: 'dow',
+      label: 'Day of week',
+      min: 0,
+      max: 7,
+      names: CRON_DAY_ALIASES,
+      normalize: function (value) { return value === 7 ? 0 : value; }
+    }
+  ];
+  var CRON_PRESETS = {
+    everyMinute: '* * * * *',
+    every15: '*/15 * * * *',
+    everyHour: '0 * * * *',
+    weekdaysAt9: '0 9 * * 1-5',
+    midnight: '0 0 * * *'
+  };
+
+  function parseCronValue(token, def) {
+    if (/^\d+$/.test(token)) return parseInt(token, 10);
+    var upper = token.toUpperCase();
+    if (def.names && Object.prototype.hasOwnProperty.call(def.names, upper)) return def.names[upper];
+    throw new Error(
+      'Unsupported value “' + token + '” in the ' + def.label.toLowerCase() +
+      ' field. Use numbers, names, *, lists (,), ranges (-), and steps (/).'
+    );
+  }
+
+  function parseCronField(raw, def) {
+    var values = {};
+    var label = def.label.toLowerCase();
+    var parts = raw.split(',');
+
+    for (var p = 0; p < parts.length; p += 1) {
+      var part = parts[p];
+      if (part === '') {
+        throw new Error('There is an empty item in the ' + label + ' field (check for a stray comma).');
+      }
+
+      var step = 1;
+      var rangePart = part;
+      var slash = part.indexOf('/');
+      if (slash !== -1) {
+        if (part.indexOf('/', slash + 1) !== -1) {
+          throw new Error('Invalid step in “' + part + '” in the ' + label + ' field.');
+        }
+        var stepToken = part.slice(slash + 1);
+        rangePart = part.slice(0, slash);
+        if (!/^\d+$/.test(stepToken) || parseInt(stepToken, 10) < 1) {
+          throw new Error('Step “' + stepToken + '” in the ' + label + ' field must be a whole number of at least 1.');
+        }
+        step = parseInt(stepToken, 10);
+      }
+
+      if (rangePart === '') {
+        throw new Error('Missing value before “/” in the ' + label + ' field.');
+      }
+
+      var start;
+      var end;
+      if (rangePart === '*') {
+        start = def.min;
+        end = def.max;
+      } else if (rangePart.indexOf('-') !== -1) {
+        var dash = rangePart.indexOf('-');
+        if (rangePart.indexOf('-', dash + 1) !== -1) {
+          throw new Error('Invalid range “' + rangePart + '” in the ' + label + ' field.');
+        }
+        var startToken = rangePart.slice(0, dash);
+        var endToken = rangePart.slice(dash + 1);
+        if (!startToken || !endToken) {
+          throw new Error('Incomplete range “' + rangePart + '” in the ' + label + ' field.');
+        }
+        start = parseCronValue(startToken, def);
+        end = parseCronValue(endToken, def);
+      } else {
+        start = parseCronValue(rangePart, def);
+        end = slash !== -1 ? def.max : start;
+      }
+
+      if (start < def.min || start > def.max) {
+        throw new Error(def.label + ' value ' + start + ' is outside ' + def.min + '–' + def.max + '.');
+      }
+      if (end < def.min || end > def.max) {
+        throw new Error(def.label + ' value ' + end + ' is outside ' + def.min + '–' + def.max + '.');
+      }
+      if (start > end) {
+        throw new Error('Range “' + rangePart + '” in the ' + label + ' field counts backwards. Start with the smaller value.');
+      }
+
+      for (var v = start; v <= end; v += step) {
+        var normalized = def.normalize ? def.normalize(v) : v;
+        values[normalized] = true;
+      }
+    }
+
+    return {
+      raw: raw,
+      restricted: raw.indexOf('*') === -1,
+      values: Object.keys(values).map(Number).sort(function (a, b) { return a - b; }),
+      set: values
+    };
+  }
+
+  function parseCronExpression(expression) {
+    var trimmed = expression.trim();
+    if (trimmed === '') return { empty: true };
+
+    var first = trimmed.split(/\s+/)[0];
+    if (first.charAt(0) === '@') {
+      throw new Error('Macros like “' + first + '” are not supported here. Use a five-field expression such as 0 0 * * * instead.');
+    }
+
+    var rawFields = trimmed.split(/\s+/);
+    if (rawFields.length !== 5) {
+      throw new Error(
+        'A cron expression needs exactly five fields (minute, hour, day of month, month, day of week), but found ' +
+        rawFields.length + '.'
+      );
+    }
+
+    var parsed = { empty: false, raw: rawFields };
+    CRON_FIELD_DEFS.forEach(function (def, index) {
+      parsed[def.key] = parseCronField(rawFields[index], def);
+    });
+    return parsed;
+  }
+
+  function joinCronWords(items) {
+    if (items.length === 0) return '';
+    if (items.length === 1) return items[0];
+    if (items.length === 2) return items[0] + ' and ' + items[1];
+    return items.slice(0, -1).join(', ') + ', and ' + items[items.length - 1];
+  }
+
+  function summarizeCronValues(values, format) {
+    var units = [];
+    var i = 0;
+    while (i < values.length) {
+      var start = values[i];
+      var end = start;
+      while (i + 1 < values.length && values[i + 1] === end + 1) {
+        end = values[i + 1];
+        i += 1;
+      }
+      if (end - start >= 2) {
+        units.push(format(start) + ' through ' + format(end));
+      } else if (end - start === 1) {
+        units.push(format(start));
+        units.push(format(end));
+      } else {
+        units.push(format(start));
+      }
+      i += 1;
+    }
+    return joinCronWords(units);
+  }
+
+  function cronOrdinal(value) {
+    var lastTwo = value % 100;
+    if (lastTwo >= 11 && lastTwo <= 13) return value + 'th';
+    if (value % 10 === 1) return value + 'st';
+    if (value % 10 === 2) return value + 'nd';
+    if (value % 10 === 3) return value + 'rd';
+    return value + 'th';
+  }
+
+  function cronDomPhrase(values) {
+    if (values.length === 1) return 'the ' + cronOrdinal(values[0]) + ' of the month';
+    return 'days ' + summarizeCronValues(values, function (value) { return String(value); }) + ' of the month';
+  }
+
+  function cronDowPhrase(values) {
+    if (values.length === 1) return CRON_DAY_NAMES[values[0]] + 's';
+    if (values.length === 5 && values.indexOf(1) !== -1 && values.indexOf(2) !== -1 &&
+        values.indexOf(3) !== -1 && values.indexOf(4) !== -1 && values.indexOf(5) !== -1) {
+      return 'weekdays';
+    }
+    if (values.length === 2 && values.indexOf(0) !== -1 && values.indexOf(6) !== -1) {
+      return 'weekends';
+    }
+    return summarizeCronValues(values, function (value) { return CRON_DAY_NAMES[value]; });
+  }
+
+  function cronDayPhrase(parsed) {
+    var domValues = parsed.dom.values;
+    var dowValues = parsed.dow.values;
+    var domAll = domValues.length === 31;
+    var dowAll = dowValues.length === 7;
+    if (domAll && dowAll) return '';
+
+    var bothRestricted = parsed.dom.restricted && parsed.dow.restricted;
+    var domPhrase = domAll ? '' : cronDomPhrase(domValues);
+    var dowPhrase = dowAll ? '' : cronDowPhrase(dowValues);
+
+    if (bothRestricted) {
+      if (domAll || dowAll) return '';
+      return 'on ' + domPhrase + ' or on ' + dowPhrase;
+    }
+    if (domAll) return 'on ' + dowPhrase;
+    if (dowAll) return 'on ' + domPhrase;
+    return 'on ' + domPhrase + ' and on ' + dowPhrase;
+  }
+
+  function cronMonthPhrase(months) {
+    if (months.length === 12) return '';
+    return 'in ' + summarizeCronValues(months, function (value) { return CRON_MONTH_NAMES[value - 1]; });
+  }
+
+  function cronHourPhrase(hours) {
+    if (hours.length === 1) return 'hour ' + hours[0];
+    return 'hours ' + summarizeCronValues(hours, function (value) { return String(value); });
+  }
+
+  function cronTimePhrase(parsed) {
+    var minutes = parsed.minute.values;
+    var hours = parsed.hour.values;
+    var allMinutes = minutes.length === 60;
+    var allHours = hours.length === 24;
+    var step = null;
+    var stepMatch = /^\*\/(\d+)$/.exec(parsed.minute.raw);
+    if (stepMatch) {
+      var stepValue = Number(stepMatch[1]);
+      if (stepValue >= 2 && stepValue < 60 && 60 % stepValue === 0) step = stepValue;
+    }
+
+    if (allMinutes && allHours) return 'Every minute';
+    if (allMinutes) return 'Every minute during ' + cronHourPhrase(hours);
+    if (allHours) {
+      if (step) return 'Every ' + step + ' minutes';
+      if (minutes.length === 1) return 'At minute ' + minutes[0] + ' of every hour';
+      return 'At minutes ' + summarizeCronValues(minutes, function (value) { return String(value); }) + ' of every hour';
+    }
+    if (step) return 'Every ' + step + ' minutes during ' + cronHourPhrase(hours);
+
+    if (minutes.length * hours.length <= 12) {
+      var times = [];
+      hours.forEach(function (hour) {
+        minutes.forEach(function (minute) {
+          times.push(pad(hour, 2) + ':' + pad(minute, 2));
+        });
+      });
+      return 'At ' + joinCronWords(times);
+    }
+
+    if (minutes.length === 1) {
+      return 'At minute ' + minutes[0] + ' past ' + cronHourPhrase(hours);
+    }
+    return 'At minutes ' + summarizeCronValues(minutes, function (value) { return String(value); }) + ' past ' + cronHourPhrase(hours);
+  }
+
+  function buildCronSentence(parsed) {
+    var sentence = cronTimePhrase(parsed);
+    var dayPhrase = cronDayPhrase(parsed);
+    var monthPhrase = cronMonthPhrase(parsed.month.values);
+
+    if (dayPhrase) {
+      sentence += ' ' + dayPhrase;
+    } else if (sentence.indexOf('At ') === 0 && sentence.indexOf('every hour') === -1) {
+      sentence += ' every day';
+    }
+    if (monthPhrase) sentence += ' ' + monthPhrase;
+    return sentence + '.';
+  }
+
+  function computeCronRuns(parsed, now) {
+    var runs = [];
+    var dayCursor = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+    var nowTime = now.getTime();
+    var bothRestricted = parsed.dom.restricted && parsed.dow.restricted;
+    var minutes = parsed.minute.values;
+    var hours = parsed.hour.values;
+
+    for (var dayOffset = 0; dayOffset < CRON_MAX_DAYS && runs.length < 5; dayOffset += 1) {
+      var year = dayCursor.getFullYear();
+      var month = dayCursor.getMonth();
+      var date = dayCursor.getDate();
+      var monthAllowed = !!parsed.month.set[month + 1];
+      var domMatch = !!parsed.dom.set[date];
+      var dowMatch = !!parsed.dow.set[dayCursor.getDay()];
+      var dayMatches = bothRestricted ? (domMatch || dowMatch) : (domMatch && dowMatch);
+
+      if (monthAllowed && dayMatches) {
+        for (var hi = 0; hi < hours.length && runs.length < 5; hi += 1) {
+          for (var mi = 0; mi < minutes.length && runs.length < 5; mi += 1) {
+            var hour = hours[hi];
+            var minute = minutes[mi];
+            var candidate = new Date(year, month, date, hour, minute, 0, 0);
+            if (candidate.getFullYear() !== year || candidate.getMonth() !== month || candidate.getDate() !== date ||
+                candidate.getHours() !== hour || candidate.getMinutes() !== minute) {
+              continue;
+            }
+            if (candidate.getTime() > nowTime) runs.push(candidate);
+          }
+        }
+      }
+
+      dayCursor.setDate(date + 1);
+    }
+
+    return runs;
+  }
+
+  function formatCronRun(date) {
+    try {
+      return date.toLocaleString(undefined, {
+        weekday: 'short',
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short'
+      });
+    } catch (error) {
+      return date.toString();
+    }
+  }
+
+  function renderCronRuns(runs) {
+    cronNextList.textContent = '';
+    var fragment = document.createDocumentFragment();
+
+    runs.forEach(function (date, index) {
+      var item = document.createElement('li');
+      item.className = 'cron-run';
+
+      var number = document.createElement('span');
+      number.className = 'cron-run-no';
+      number.textContent = String(index + 1);
+
+      var when = document.createElement('span');
+      when.className = 'cron-run-when';
+      when.textContent = formatCronRun(date);
+
+      item.appendChild(number);
+      item.appendChild(when);
+      fragment.appendChild(item);
+    });
+
+    cronNextList.appendChild(fragment);
+  }
+
+  function runCron() {
+    var expression = cronExpression.value.trim();
+    if (expression === '') {
+      cronResults.hidden = true;
+      setStatus(cronStatus, 'Enter a five-field cron expression.');
+      return;
+    }
+
+    var parsed;
+    try {
+      parsed = parseCronExpression(expression);
+    } catch (error) {
+      cronResults.hidden = true;
+      setStatus(cronStatus, error && error.message ? error.message : 'That cron expression is not valid.', 'error');
+      return;
+    }
+
+    var runs = computeCronRuns(parsed, new Date());
+    if (runs.length === 0) {
+      cronResults.hidden = true;
+      setStatus(cronStatus, 'This expression does not match any real date in the next 100 years. Check the day-of-month and month fields.', 'error');
+      return;
+    }
+
+    cronSentence.textContent = buildCronSentence(parsed);
+    renderCronRuns(runs);
+    cronResults.hidden = false;
+
+    if (runs.length < 5) {
+      setStatus(cronStatus, 'Valid expression · only ' + formatCount(runs.length, 'run time') + ' found in the next 100 years.', 'ok');
+    } else {
+      setStatus(cronStatus, 'Valid expression · next five runs listed below.', 'ok');
+    }
+  }
+
+  function initCron() {
+    var zone = '';
+    try {
+      zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch (error) {}
+    if (zone) cronZone.textContent = 'Local time zone · ' + zone;
+
+    cronExpression.addEventListener('input', runCron);
+    cronPresetButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var key = button.getAttribute('data-cron-preset');
+        if (CRON_PRESETS[key]) {
+          cronExpression.value = CRON_PRESETS[key];
+          runCron();
+        }
+      });
+    });
+
+    runCron();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Free Tool Finder
+   * ------------------------------------------------------------------ */
+
+  var FINDER_STORAGE_KEY = 'devtoolbox-finder';
+  var FINDER_SEARCH_URL = 'https://api.github.com/search/repositories';
+  var FINDER_KIND_HINTS = {
+    any: '',
+    cli: 'cli command line',
+    library: '',
+    mcp: 'mcp server',
+    action: 'github action'
+  };
+
+  // Shown only when GitHub cannot be reached, so the finder still says something useful offline.
+  var FINDER_OFFLINE = [
+    { full_name: 'FFmpeg/FFmpeg', html_url: 'https://github.com/FFmpeg/FFmpeg', description: 'Record, convert, and stream audio and video.', license: { spdx_id: 'LGPL-2.1' }, language: 'C', stargazers_count: 47000, pushed_at: null, topics: ['video', 'audio', 'ffmpeg', 'transcode', 'media'] },
+    { full_name: 'jgm/pandoc', html_url: 'https://github.com/jgm/pandoc', description: 'Universal document converter between Markdown, HTML, DOCX, PDF, and more.', license: { spdx_id: 'GPL-2.0' }, language: 'Haskell', stargazers_count: 34000, pushed_at: null, topics: ['document', 'convert', 'markdown', 'pdf', 'docx'] },
+    { full_name: 'tesseract-ocr/tesseract', html_url: 'https://github.com/tesseract-ocr/tesseract', description: 'Open-source OCR engine for extracting text from images.', license: { spdx_id: 'Apache-2.0' }, language: 'C++', stargazers_count: 60000, pushed_at: null, topics: ['ocr', 'image', 'text', 'extract', 'pdf'] },
+    { full_name: 'ImageMagick/ImageMagick', html_url: 'https://github.com/ImageMagick/ImageMagick', description: 'Create, edit, compose, and convert images from the command line.', license: { spdx_id: 'ImageMagick' }, language: 'C', stargazers_count: 12000, pushed_at: null, topics: ['image', 'resize', 'convert', 'crop', 'graphics'] },
+    { full_name: 'evanw/esbuild', html_url: 'https://github.com/evanw/esbuild', description: 'Extremely fast JavaScript bundler and minifier.', license: { spdx_id: 'MIT' }, language: 'Go', stargazers_count: 38000, pushed_at: null, topics: ['javascript', 'bundle', 'minify', 'build', 'typescript'] },
+    { full_name: 'microsoft/playwright', html_url: 'https://github.com/microsoft/playwright', description: 'Browser automation for end-to-end testing and scraping.', license: { spdx_id: 'Apache-2.0' }, language: 'TypeScript', stargazers_count: 68000, pushed_at: null, topics: ['browser', 'automation', 'test', 'scrape'] },
+    { full_name: 'BurntSushi/ripgrep', html_url: 'https://github.com/BurntSushi/ripgrep', description: 'Fast recursive search across files.', license: { spdx_id: 'MIT' }, language: 'Rust', stargazers_count: 48000, pushed_at: null, topics: ['search', 'grep', 'files', 'text'] },
+    { full_name: 'mozilla/pdf.js', html_url: 'https://github.com/mozilla/pdf.js', description: 'PDF reader and text extraction in JavaScript.', license: { spdx_id: 'Apache-2.0' }, language: 'JavaScript', stargazers_count: 48000, pushed_at: null, topics: ['pdf', 'text', 'extract', 'render', 'javascript'] },
+    { full_name: 'orhun/git-cliff', html_url: 'https://github.com/orhun/git-cliff', description: 'Highly customizable changelog generator from git history.', license: { spdx_id: 'MIT' }, language: 'Rust', stargazers_count: 18000, pushed_at: null, topics: ['changelog', 'git', 'release', 'notes'] }
+  ];
+
+  var finderNeed = $('finderNeed');
+  var finderLang = $('finderLang');
+  var finderRun = $('finderRun');
+  var finderClear = $('finderClear');
+  var finderStatus = $('finderStatus');
+  var finderResults = $('finderResults');
+  var finderKitCard = $('finderKitCard');
+  var finderKitTitle = $('finderKitTitle');
+  var finderKit = $('finderKit');
+  var finderDownload = $('finderDownload');
+  var finderKitStatus = $('finderKitStatus');
+  var finderKind = 'any';
+  var finderSearching = false;
+  var finderKitName = 'tool-starter-kit.md';
+
+  function finderSlug(text) {
+    var slug = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    return slug.slice(0, 40) || 'tool';
+  }
+
+  function finderCount(value) {
+    if (!value) return '0';
+    if (value >= 1000) return (value / 1000).toFixed(value >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k';
+    return String(value);
+  }
+
+  function finderAge(iso) {
+    var time = iso ? Date.parse(iso) : NaN;
+    if (!time || isNaN(time)) return 'unknown';
+    var days = Math.floor((Date.now() - time) / 86400000);
+    if (days <= 0) return 'today';
+    if (days === 1) return 'yesterday';
+    if (days < 30) return days + ' days ago';
+    var months = Math.floor(days / 30);
+    if (months < 24) return months + ' month' + (months === 1 ? '' : 's') + ' ago';
+    return Math.floor(months / 12) + ' years ago';
+  }
+
+  function finderLicense(repo) {
+    var id = repo && repo.license && repo.license.spdx_id;
+    if (!id || id === 'NOASSERTION') return '';
+    return id;
+  }
+
+  function finderQuery(terms) {
+    var parts = terms.map(function (word) {
+      return /^[A-Za-z0-9_.+-]+$/.test(word) ? word : '"' + word.replace(/"/g, '') + '"';
+    });
+    var hint = FINDER_KIND_HINTS[finderKind];
+    if (hint) parts.push(hint);
+    if (finderLang.value) parts.push('language:' + finderLang.value);
+    parts.push('archived:false', 'fork:false');
+    return parts.join(' ');
+  }
+
+  function finderScore(repo, terms) {
+    var haystack = [
+      repo.name || '',
+      repo.full_name || '',
+      repo.description || '',
+      (repo.topics || []).join(' ')
+    ].join(' ').toLowerCase();
+
+    var score = 0;
+    terms.forEach(function (term) {
+      if (term.length > 2 && haystack.indexOf(term.toLowerCase()) !== -1) score += 3;
+    });
+
+    var stars = repo.stargazers_count || 0;
+    score += Math.min(4, Math.log(stars + 1) / Math.LN10 * 1.4);
+
+    var pushed = repo.pushed_at ? Date.parse(repo.pushed_at) : 0;
+    if (pushed) {
+      var days = (Date.now() - pushed) / 86400000;
+      if (days <= 180) score += 2;
+      else if (days <= 540) score += 1;
+      else if (days > 1095) score -= 1.5;
+    }
+
+    if (finderLicense(repo)) score += 2;
+    else score -= 1.5;
+
+    if (repo.archived) score -= 3;
+    return score;
+  }
+
+  function finderBadge(text, kind) {
+    var badge = document.createElement('span');
+    badge.className = 'finder-badge' + (kind ? ' finder-badge-' + kind : '');
+    badge.textContent = text;
+    return badge;
+  }
+
+  function finderRenderList(items, emptyMessage) {
+    finderResults.textContent = '';
+
+    if (!items.length) {
+      var empty = document.createElement('p');
+      empty.className = 'finder-empty';
+      empty.textContent = emptyMessage;
+      finderResults.appendChild(empty);
+      finderResults.hidden = false;
+      return;
+    }
+
+    items.forEach(function (repo) {
+      var item = document.createElement('article');
+      item.className = 'finder-item';
+
+      var head = document.createElement('div');
+      head.className = 'finder-item-head';
+      var link = document.createElement('a');
+      link.className = 'finder-name';
+      link.href = repo.html_url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = repo.full_name;
+      head.appendChild(link);
+      if (repo.stargazers_count) head.appendChild(finderBadge('★ ' + finderCount(repo.stargazers_count), 'stars'));
+      item.appendChild(head);
+
+      if (repo.description) {
+        var desc = document.createElement('p');
+        desc.className = 'finder-desc';
+        desc.textContent = repo.description;
+        item.appendChild(desc);
+      }
+
+      var badges = document.createElement('div');
+      badges.className = 'finder-badges';
+      var license = finderLicense(repo);
+      badges.appendChild(finderBadge(license ? license : 'No licence', license ? 'license' : 'warn'));
+      if (repo.language) badges.appendChild(finderBadge(repo.language));
+      badges.appendChild(finderBadge('Updated ' + finderAge(repo.pushed_at)));
+      if (repo.archived) badges.appendChild(finderBadge('Archived', 'warn'));
+      item.appendChild(badges);
+
+      var actions = document.createElement('div');
+      actions.className = 'finder-actions';
+      var kitButton = document.createElement('button');
+      kitButton.type = 'button';
+      kitButton.className = 'btn btn-primary';
+      kitButton.textContent = 'Generate kit';
+      kitButton.addEventListener('click', function () {
+        finderGenerateKit(repo);
+      });
+      actions.appendChild(kitButton);
+
+      var open = document.createElement('a');
+      open.className = 'btn btn-ghost';
+      open.href = repo.html_url;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      open.textContent = 'Open on GitHub';
+      actions.appendChild(open);
+      item.appendChild(actions);
+
+      finderResults.appendChild(item);
+    });
+
+    finderResults.hidden = false;
+  }
+
+  function finderOfflineMatches(terms) {
+    if (!terms.length) return [];
+    return FINDER_OFFLINE.filter(function (tool) {
+      var haystack = [tool.full_name, tool.description, (tool.topics || []).join(' ')].join(' ').toLowerCase();
+      return terms.some(function (term) {
+        return haystack.indexOf(term.toLowerCase()) !== -1;
+      });
+    }).slice(0, 6);
+  }
+
+  function finderInstallHint(repo) {
+    var lang = finderLang.value || repo.language || '';
+    if (finderKind === 'action') {
+      return 'uses: ' + repo.full_name + '@main   # replace main with the latest release tag';
+    }
+    if (lang === 'JavaScript' || lang === 'TypeScript') return 'npm install ' + repo.name;
+    if (lang === 'Python') return 'pip install ' + repo.name;
+    if (lang === 'Go') return 'go get github.com/' + repo.full_name;
+    if (lang === 'Rust') return 'cargo add ' + repo.name;
+    if (lang === 'Ruby') return 'gem install ' + repo.name;
+    return 'git clone https://github.com/' + repo.full_name + '.git';
+  }
+
+  function finderKitText(repo, need) {
+    var slug = finderSlug(repo.name);
+    var license = finderLicense(repo);
+    var licenseNote = license || 'No licence declared — check the repo before shipping it';
+    var install = finderInstallHint(repo);
+    var kind = finderKind === 'any' ? 'library' : finderKind;
+
+    var manifest = {
+      id: slug,
+      capability: need,
+      kind: kind,
+      status: 'candidate',
+      source: {
+        type: 'github',
+        url: repo.html_url,
+        license: license || null,
+        stars: repo.stargazers_count || 0,
+        pushed_at: repo.pushed_at || null
+      },
+      auth: { type: 'none' },
+      data_sent: [],
+      adapter: 'tools/adapters/' + slug + '/adapter.js',
+      probe: 'tools/probes/' + slug + '.sh'
+    };
+
+    var lines = [];
+    lines.push('# Free tool starter kit — ' + repo.full_name);
+    lines.push('# Generated by Developer Toolbox · Free Tool Finder · ' + new Date().toISOString().slice(0, 10));
+    lines.push('# Licence: ' + licenseNote);
+    lines.push('# Repository: ' + repo.html_url);
+    lines.push('# Review the repository and its licence before adding it to a build.');
+    lines.push('');
+    lines.push('## 1. Manifest entry — tools/manifest.json');
+    lines.push('');
+    lines.push(JSON.stringify(manifest, null, 2));
+    lines.push('');
+    lines.push('## 2. Install');
+    lines.push('');
+    lines.push(install);
+    lines.push('# The package name can differ from the repo name — check the README.');
+    lines.push('');
+    lines.push('## 3. Probe — tools/probes/' + slug + '.sh');
+    lines.push('');
+    lines.push('#!/usr/bin/env bash');
+    lines.push('set -euo pipefail');
+    lines.push('url=' + JSON.stringify(repo.html_url));
+    lines.push("code=$(curl -fsS -o /dev/null -w '%{http_code}' \"$url\")");
+    lines.push('echo "' + repo.full_name + ' reachable: HTTP $code"');
+    lines.push('# Replace this with a real smoke test for: ' + need);
+    lines.push('# Then record the result in tools/manifest.json and mark the tool "verified".');
+    lines.push('');
+    lines.push('## 4. Adapter stub — tools/adapters/' + slug + '/adapter.js');
+    lines.push('');
+    lines.push('export function describe() {');
+    lines.push('  return {');
+    lines.push('    id: ' + JSON.stringify(slug) + ',');
+    lines.push('    capability: ' + JSON.stringify(need) + ',');
+    lines.push('    input: {},');
+    lines.push('    output: {},');
+    lines.push('    limits: {},');
+    lines.push('    dataSent: []');
+    lines.push('  };');
+    lines.push('}');
+    lines.push('');
+    lines.push('export async function call(input) {');
+    lines.push('  throw new Error(' + JSON.stringify('Wire ' + repo.full_name + ' here: ' + install) + ');');
+    lines.push('}');
+    lines.push('');
+    lines.push('## 5. Brief for your coding agent');
+    lines.push('');
+    lines.push(
+      'Add ' + repo.full_name + ' (' + licenseNote + ', ' + repo.html_url + ') to this project to provide: ' + need + '. ' +
+      'Install it with "' + install + '" (check the README — the package name can differ from the repo name). ' +
+      'Write tools/adapters/' + slug + '/adapter.js implementing describe() and call(), add a test against a recorded fixture, ' +
+      'update tools/manifest.json, and mark the tool "verified" only after one real call succeeds.'
+    );
+
+    return lines.join('\n');
+  }
+
+  function finderGenerateKit(repo) {
+    var need = finderNeed.value.trim() || 'a free tool from GitHub';
+    finderKitName = finderSlug(repo.name) + '-starter-kit.md';
+    finderKit.value = finderKitText(repo, need);
+    finderKitTitle.textContent = 'Starter kit for ' + repo.full_name + ' — manifest entry, install step, probe, and adapter stub.';
+    finderKitCard.hidden = false;
+    setStatus(finderKitStatus, 'Generated from GitHub data. Review the licence and repository before using it.', 'ok');
+    if (finderKitCard.scrollIntoView) finderKitCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showToast('Starter kit ready');
+  }
+
+  function finderDownloadKit() {
+    if (!finderKit.value.trim()) return;
+    var blob = new Blob([finderKit.value], { type: 'text/markdown' });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = finderKitName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setStatus(finderKitStatus, 'Downloaded ' + finderKitName + '.', 'ok');
+  }
+
+  function finderRemember() {
+    try {
+      localStorage.setItem(FINDER_STORAGE_KEY, JSON.stringify({
+        need: finderNeed.value,
+        kind: finderKind,
+        language: finderLang.value
+      }));
+    } catch (e) {}
+  }
+
+  function finderSetKind(kind) {
+    if (!Object.prototype.hasOwnProperty.call(FINDER_KIND_HINTS, kind)) kind = 'any';
+    finderKind = kind;
+    $$('.finder-kinds .segmented-btn').forEach(function (button) {
+      var active = button.getAttribute('data-finder-kind') === kind;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function finderRestore() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(FINDER_STORAGE_KEY) || 'null');
+      if (!saved) return;
+      if (saved.need) finderNeed.value = saved.need;
+      if (saved.language && finderLang.querySelector('option[value="' + saved.language + '"]')) {
+        finderLang.value = saved.language;
+      }
+      if (saved.kind) finderSetKind(saved.kind);
+    } catch (e) {}
+  }
+
+  function finderRunSearch() {
+    if (finderSearching) return;
+
+    var need = finderNeed.value.trim();
+    if (!need) {
+      setStatus(finderStatus, 'Describe what your build needs first.', 'error');
+      finderNeed.focus();
+      return;
+    }
+
+    finderRemember();
+    finderSearching = true;
+    finderRun.disabled = true;
+    finderResults.hidden = true;
+    finderResults.textContent = '';
+    setStatus(finderStatus, 'Searching GitHub for free, open-source tools…');
+
+    var terms = need.toLowerCase().split(/\s+/).filter(Boolean);
+    var url = FINDER_SEARCH_URL + '?per_page=24&q=' + encodeURIComponent(finderQuery(terms));
+
+    fetch(url, { headers: { Accept: 'application/vnd.github+json' } }).then(function (response) {
+      if (response.status === 403 || response.status === 429) {
+        var reset = Number(response.headers.get('x-ratelimit-reset'));
+        var wait = reset ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60000)) : 1;
+        var limitError = new Error('GitHub search limit reached — wait ' + wait + ' minute' + (wait === 1 ? '' : 's') + ' and try again.');
+        limitError.friendly = true;
+        throw limitError;
+      }
+      if (!response.ok) {
+        var statusError = new Error('GitHub answered with ' + response.status + '. Try a shorter or simpler description.');
+        statusError.friendly = true;
+        throw statusError;
+      }
+      return response.json();
+    }).then(function (data) {
+      var items = (data.items || []).filter(function (repo) {
+        return repo && repo.full_name && repo.html_url;
+      }).map(function (repo) {
+        return { repo: repo, score: finderScore(repo, terms) };
+      }).sort(function (a, b) {
+        return b.score - a.score;
+      }).map(function (entry) {
+        return entry.repo;
+      }).slice(0, 8);
+
+      if (!items.length) {
+        setStatus(finderStatus, 'No free tools matched “' + need + '”. Try fewer or more general words.', 'error');
+        finderRenderList([], 'Nothing matched. Try a broader description, or a different kind.');
+        return;
+      }
+
+      setStatus(finderStatus, 'Found ' + formatCount(items.length, 'free candidate') + ' — ranked by licence, activity, stars, and fit.', 'ok');
+      finderRenderList(items, '');
+    }).catch(function (error) {
+      var offline = finderOfflineMatches(terms);
+      if (offline.length) {
+        var reason = error && error.friendly ? error.message : 'Could not reach GitHub.';
+        setStatus(finderStatus, reason + ' Showing the built-in offline shelf instead.', 'error');
+        finderRenderList(offline, '');
+      } else {
+        setStatus(finderStatus, error && error.friendly ? error.message : 'Could not reach GitHub. Check the connection and try again.', 'error');
+      }
+    }).then(function () {
+      finderSearching = false;
+      finderRun.disabled = false;
+    });
+  }
+
+  function initFinder() {
+    $$('.finder-kinds .segmented-btn').forEach(function (button) {
+      button.addEventListener('click', function () {
+        finderSetKind(button.getAttribute('data-finder-kind'));
+        finderRemember();
+      });
+    });
+
+    finderRun.addEventListener('click', finderRunSearch);
+    finderNeed.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      finderRunSearch();
+    });
+    finderLang.addEventListener('change', finderRemember);
+
+    finderClear.addEventListener('click', function () {
+      finderNeed.value = '';
+      finderResults.textContent = '';
+      finderResults.hidden = true;
+      finderKitCard.hidden = true;
+      finderKit.value = '';
+      finderKitTitle.textContent = 'Pick a result to generate its manifest entry, install step, probe, and adapter stub.';
+      setStatus(finderKitStatus, '');
+      setStatus(finderStatus, 'Cleared. Describe what your build needs to search again.');
+      finderRemember();
+    });
+
+    finderDownload.addEventListener('click', finderDownloadKit);
+    finderRestore();
+  }
+
+  /* ------------------------------------------------------------------ *
    * Shared textarea behavior + boot
    * ------------------------------------------------------------------ */
 
@@ -2056,7 +3916,11 @@
   initUrl();
   initHash();
   initDiff();
+  initRegex();
+  initMarkdown();
   initUuid();
   initTimestamp();
   initColor();
+  initCron();
+  initFinder();
 })();

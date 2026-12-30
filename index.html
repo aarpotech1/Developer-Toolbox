@@ -41,6 +41,10 @@
       <symbol id="i-fingerprint" viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></symbol>
       <symbol id="i-pages" viewBox="0 0 24 24"><rect x="4" y="4" width="12" height="15" rx="2"/><path d="M8 20h10a2 2 0 0 0 2-2V8"/><path d="M8 9h4M8 13h4"/></symbol>
       <symbol id="i-diff" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M5 8h4M7 6v4"/><path d="M15 16h4"/></symbol>
+      <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></symbol>
+      <symbol id="i-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5"/><path d="m5 3-2 2M19 3l2 2"/><path d="m7 20-2 1M17 20l2 1"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="i-markdown" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6 15V9l2.5 3L11 9v6"/><path d="M16 9v6"/><path d="m14 13 2 2 2-2"/></symbol>
       <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
       <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.2h.01"/></symbol>
     </defs>
@@ -84,6 +88,14 @@
           <svg class="icon" aria-hidden="true"><use href="#i-pages"></use></svg>
           <span>Diff Checker</span>
         </a>
+        <a class="nav-item" href="#regex" data-tool="regex">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+          <span>Regex Tester</span>
+        </a>
+        <a class="nav-item" href="#markdown" data-tool="markdown">
+          <svg class="icon" aria-hidden="true"><use href="#i-markdown"></use></svg>
+          <span>Markdown Preview</span>
+        </a>
         <a class="nav-item" href="#uuid" data-tool="uuid">
           <svg class="icon" aria-hidden="true"><use href="#i-hash"></use></svg>
           <span>UUID Generator</span>
@@ -96,12 +108,20 @@
           <svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>
           <span>Color Converter</span>
         </a>
+        <a class="nav-item" href="#cron" data-tool="cron">
+          <svg class="icon" aria-hidden="true"><use href="#i-alarm"></use></svg>
+          <span>Cron Explainer</span>
+        </a>
+        <a class="nav-item" href="#finder" data-tool="finder">
+          <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
+          <span>Free Tool Finder</span>
+        </a>
       </nav>
 
       <div class="sidebar-foot">
         <span class="local-note">
           <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
-          <span>Runs locally in your browser. Nothing is uploaded.</span>
+          <span>Runs locally in your browser. Only the Free Tool Finder searches the web.</span>
         </span>
       </div>
     </aside>
@@ -542,6 +562,135 @@
           </div>
         </section>
 
+        <!-- Regex Tester -->
+        <section class="tool-panel" id="panel-regex" data-panel="regex" aria-label="Regex Tester" hidden>
+          <div class="card">
+            <div class="regex-field">
+              <label class="field-label" for="regexPattern">Pattern</label>
+              <div class="regex-pattern-box">
+                <span class="regex-delimiter" aria-hidden="true">/</span>
+                <input id="regexPattern" class="regex-pattern-input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" aria-describedby="regexStatus">
+                <span class="regex-delimiter regex-flag-echo" id="regexFlagEcho" aria-hidden="true">/g</span>
+              </div>
+            </div>
+
+            <div class="regex-flags" role="group" aria-labelledby="regexFlagsLabel">
+              <span class="field-label" id="regexFlagsLabel">Flags</span>
+              <div class="regex-flag-list">
+                <label class="regex-flag" for="regexFlagG">
+                  <input id="regexFlagG" type="checkbox" data-regex-flag="g" checked>
+                  <span class="regex-flag-face"><code>g</code><span>global</span></span>
+                </label>
+                <label class="regex-flag" for="regexFlagI">
+                  <input id="regexFlagI" type="checkbox" data-regex-flag="i">
+                  <span class="regex-flag-face"><code>i</code><span>ignore case</span></span>
+                </label>
+                <label class="regex-flag" for="regexFlagM">
+                  <input id="regexFlagM" type="checkbox" data-regex-flag="m">
+                  <span class="regex-flag-face"><code>m</code><span>multiline</span></span>
+                </label>
+                <label class="regex-flag" for="regexFlagS">
+                  <input id="regexFlagS" type="checkbox" data-regex-flag="s">
+                  <span class="regex-flag-face"><code>s</code><span>dot all</span></span>
+                </label>
+                <label class="regex-flag" for="regexFlagU">
+                  <input id="regexFlagU" type="checkbox" data-regex-flag="u">
+                  <span class="regex-flag-face"><code>u</code><span>unicode</span></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="regex-samples">
+              <span class="field-label">Samples</span>
+              <div class="regex-sample-list">
+                <button class="chip-btn regex-sample-btn" type="button" data-regex-sample="emails">Email addresses</button>
+                <button class="chip-btn regex-sample-btn" type="button" data-regex-sample="dates">Dates</button>
+                <button class="chip-btn regex-sample-btn" type="button" data-regex-sample="hashtags">Hashtags</button>
+                <button class="chip-btn regex-sample-btn" type="button" data-regex-sample="logLevels">Log levels</button>
+              </div>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="regexStatus" role="status" aria-live="polite">Enter a pattern to start testing.</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="editor-grid editor-grid-even">
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="regexText">Test text</label>
+                  <span class="pane-meta" id="regexTextMeta">0 characters</span>
+                </div>
+                <textarea id="regexText" class="code-area regex-text-area" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Type or paste text to test against the pattern…" aria-describedby="regexStatus"></textarea>
+              </div>
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <span class="pane-title">Highlighted matches</span>
+                  <span class="pane-meta">Live preview</span>
+                </div>
+                <div class="regex-preview" id="regexPreview" tabindex="0" role="region" aria-label="Test text with matches highlighted"></div>
+              </div>
+            </div>
+
+            <div class="regex-matches-head">
+              <span class="field-label">Matches</span>
+              <span class="pane-meta" id="regexMatchCount">0 matches</span>
+            </div>
+
+            <div class="regex-empty" id="regexEmpty">
+              <span class="regex-empty-icon" aria-hidden="true">
+                <svg class="icon" id="regexEmptyIcon"><use href="#i-search"></use></svg>
+              </span>
+              <strong id="regexEmptyTitle">No matches yet</strong>
+              <span id="regexEmptyText">Enter a pattern and some test text to see matches here.</span>
+            </div>
+
+            <div class="regex-match-list" id="regexMatchList" hidden></div>
+            <p class="regex-more" id="regexMore" hidden></p>
+          </div>
+        </section>
+
+        <!-- Markdown Previewer -->
+        <section class="tool-panel" id="panel-markdown" data-panel="markdown" aria-label="Markdown Previewer" hidden>
+          <div class="card">
+            <div class="markdown-toolbar">
+              <p class="hint markdown-hint" id="markdownHint">Live preview · raw HTML in your Markdown is escaped and shown as text, never executed.</p>
+              <button class="chip-btn markdown-copy-btn" id="markdownCopy" type="button" data-copy-target="markdownHtml" aria-label="Copy rendered HTML" title="Nothing to copy yet" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                <span>Copy HTML</span>
+              </button>
+            </div>
+
+            <div class="editor-grid editor-grid-even markdown-grid">
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="markdownInput">Markdown</label>
+                  <span class="pane-meta" id="markdownInputMeta">0 characters</span>
+                </div>
+                <textarea id="markdownInput" class="code-area markdown-input-area" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Write or paste Markdown here…" aria-describedby="markdownHint"></textarea>
+              </div>
+
+              <div class="editor-pane markdown-preview-pane">
+                <div class="pane-head">
+                  <span class="pane-title">Preview</span>
+                  <span class="pane-meta">Reading view</span>
+                </div>
+                <div class="markdown-preview" id="markdownPreview" tabindex="0" role="region" aria-label="Rendered Markdown preview">
+                  <div class="markdown-empty" id="markdownEmpty">
+                    <span class="markdown-empty-icon" aria-hidden="true"><svg class="icon"><use href="#i-markdown"></use></svg></span>
+                    <strong>Nothing to preview yet</strong>
+                    <span>Type or paste Markdown on the left. Headings, emphasis, links, lists, task lists, quotes, tables, inline code, and fenced code blocks will render here.</span>
+                  </div>
+                  <div class="markdown-body" id="markdownBody" hidden></div>
+                </div>
+              </div>
+            </div>
+
+            <textarea id="markdownHtml" class="sr-only" readonly tabindex="-1" aria-hidden="true"></textarea>
+          </div>
+        </section>
+
         <!-- UUID Generator -->
         <section class="tool-panel" id="panel-uuid" data-panel="uuid" aria-label="UUID Generator" hidden>
           <div class="card">
@@ -785,6 +934,143 @@
 
             <div class="status-row">
               <span class="status" id="colorStatus" role="status" aria-live="polite">Ready when you are.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Cron Explainer -->
+        <section class="tool-panel" id="panel-cron" data-panel="cron" aria-label="Cron Explainer" hidden>
+          <div class="card">
+            <div class="cron-field">
+              <label class="field-label" for="cronExpression">Cron expression</label>
+              <input id="cronExpression" class="input code-input cron-expression-input" type="text" value="0 9 * * 1-5" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="*/15 * * * *" aria-describedby="cronStatus cronFieldHint">
+              <p class="hint cron-field-hint" id="cronFieldHint">Five fields: minute · hour · day of month · month · day of week. Supports <code>*</code>, lists, ranges, steps, and names like <code>MON-FRI</code> or <code>JAN</code>.</p>
+            </div>
+
+            <div class="cron-presets">
+              <span class="field-label">Presets</span>
+              <div class="cron-preset-list">
+                <button class="chip-btn cron-preset-btn" type="button" data-cron-preset="everyMinute">Every minute</button>
+                <button class="chip-btn cron-preset-btn" type="button" data-cron-preset="every15">Every 15 minutes</button>
+                <button class="chip-btn cron-preset-btn" type="button" data-cron-preset="everyHour">Every hour</button>
+                <button class="chip-btn cron-preset-btn" type="button" data-cron-preset="weekdaysAt9">Weekdays at 9 AM</button>
+                <button class="chip-btn cron-preset-btn" type="button" data-cron-preset="midnight">Every day at midnight</button>
+              </div>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="cronStatus" role="status" aria-live="polite">Enter a five-field cron expression.</span>
+            </div>
+          </div>
+
+          <div class="card" id="cronResults" hidden>
+            <div class="cron-explanation">
+              <span class="cron-explanation-icon" aria-hidden="true">
+                <svg class="icon"><use href="#i-alarm"></use></svg>
+              </span>
+              <div class="cron-explanation-copy">
+                <span class="field-label">In plain English</span>
+                <p id="cronSentence"></p>
+              </div>
+            </div>
+
+            <div class="cron-next-head">
+              <span class="field-label">Next five runs</span>
+              <span class="pane-meta" id="cronZone">Your local time zone</span>
+            </div>
+            <ol class="cron-next-list" id="cronNextList" aria-label="Next run times in your local time zone"></ol>
+            <p class="cron-tz-note">Calculated from the current time in your device’s local time zone.</p>
+          </div>
+        </section>
+
+        <!-- Free Tool Finder -->
+        <section class="tool-panel" id="panel-finder" data-panel="finder" aria-label="Free Tool Finder" hidden>
+          <div class="card">
+            <div class="card-heading">
+              <span class="card-step">01</span>
+              <div>
+                <h2>What does your build need?</h2>
+                <p>Describe the capability. The finder searches GitHub for free, open-source tools that do it, ranks them by licence, activity, stars and fit, and can generate a starter kit for the one you pick.</p>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="finderNeed">Capability</label>
+              <input class="input" id="finderNeed" type="text" placeholder="pdf text extraction, image resize, csv to json…" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="finderStatus">
+            </div>
+
+            <div class="toolbar">
+              <div class="segmented finder-kinds" role="group" aria-label="Kind of tool">
+                <button class="segmented-btn is-active" type="button" data-finder-kind="any" aria-pressed="true">Any</button>
+                <button class="segmented-btn" type="button" data-finder-kind="cli" aria-pressed="false">CLI</button>
+                <button class="segmented-btn" type="button" data-finder-kind="library" aria-pressed="false">Library</button>
+                <button class="segmented-btn" type="button" data-finder-kind="mcp" aria-pressed="false">MCP</button>
+                <button class="segmented-btn" type="button" data-finder-kind="action" aria-pressed="false">Action</button>
+              </div>
+              <label class="inline-field" for="finderLang">
+                <span>Language</span>
+                <select id="finderLang">
+                  <option value="">Any</option>
+                  <option value="JavaScript">JavaScript</option>
+                  <option value="TypeScript">TypeScript</option>
+                  <option value="Python">Python</option>
+                  <option value="Swift">Swift</option>
+                  <option value="Go">Go</option>
+                  <option value="Rust">Rust</option>
+                  <option value="Shell">Shell</option>
+                  <option value="C">C</option>
+                  <option value="C++">C++</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="action-row">
+              <button class="btn btn-primary" id="finderRun" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
+                <span>Find free tools</span>
+              </button>
+              <button class="btn btn-ghost" id="finderClear" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                <span>Clear</span>
+              </button>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="finderStatus" role="status" aria-live="polite">Ready when you are.</span>
+            </div>
+
+            <div class="finder-list" id="finderResults" hidden></div>
+          </div>
+
+          <div class="card" id="finderKitCard" hidden>
+            <div class="card-heading">
+              <span class="card-step">02</span>
+              <div>
+                <h2>Starter kit</h2>
+                <p id="finderKitTitle">Pick a result to generate its manifest entry, install step, probe, and adapter stub.</p>
+              </div>
+            </div>
+
+            <div class="editor-pane">
+              <div class="pane-head">
+                <label for="finderKit">Kit</label>
+                <button class="chip-btn" type="button" data-copy-target="finderKit" aria-label="Copy starter kit">
+                  <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  <span>Copy</span>
+                </button>
+              </div>
+              <textarea id="finderKit" class="code-area finder-kit-area" spellcheck="false" readonly aria-label="Generated starter kit" placeholder="Generated starter kit will appear here…"></textarea>
+            </div>
+
+            <div class="action-row">
+              <button class="btn btn-primary" id="finderDownload" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                <span>Download kit</span>
+              </button>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="finderKitStatus" role="status" aria-live="polite"></span>
             </div>
           </div>
         </section>
