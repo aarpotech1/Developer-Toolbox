@@ -179,6 +179,10 @@
       title: 'Chmod Calculator',
       description: 'Toggle Unix permission bits or type an octal value to see the symbolic form and a chmod command.'
     },
+    ai: {
+      title: 'AI Helper',
+      description: 'Explain code, fix an error, or write a test with NVIDIA’s hosted NIM chat-completions API.'
+    },
     uuid: {
       title: 'UUID Generator',
       description: 'Generate random version 4 UUIDs in batches, ready to copy.'
@@ -2973,6 +2977,145 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * AI Helper
+   * ------------------------------------------------------------------ */
+
+  var aiInput = $('aiInput');
+  var aiInputLabel = $('aiInputLabel');
+  var aiInputMeta = $('aiInputMeta');
+  var aiRun = $('aiRun');
+  var aiRunLabel = $('aiRunLabel');
+  var aiStatus = $('aiStatus');
+  var aiTaskButtons = $$('[data-ai-task]');
+  var aiAnswerCard = $('aiAnswerCard');
+  var aiAnswer = $('aiAnswer');
+  var aiAnswerMeta = $('aiAnswerMeta');
+  var aiCurrentTask = 'explain';
+  var aiPending = false;
+
+  var AI_TASKS = {
+    explain: {
+      buttonLabel: 'Explain code',
+      inputLabel: 'Code to explain',
+      placeholder: 'Paste a small piece of code to explain…',
+      emptyMessage: 'Paste some code to explain.',
+      pendingMessage: 'Asking NVIDIA to explain this code…'
+    },
+    fix: {
+      buttonLabel: 'Fix an error',
+      inputLabel: 'Error message or broken code',
+      placeholder: 'Paste the error message or the code that’s misbehaving…',
+      emptyMessage: 'Paste an error message or the code that needs fixing.',
+      pendingMessage: 'Asking NVIDIA what’s wrong…'
+    },
+    test: {
+      buttonLabel: 'Write a test',
+      inputLabel: 'Code to test',
+      placeholder: 'Paste the code you want a test for…',
+      emptyMessage: 'Paste the code you want a test for.',
+      pendingMessage: 'Asking NVIDIA to write a test…'
+    }
+  };
+
+  function applyAiTask(task) {
+    var config = AI_TASKS[task];
+    if (!config) return;
+    aiCurrentTask = task;
+    aiTaskButtons.forEach(function (button) {
+      var active = button.getAttribute('data-ai-task') === task;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    aiInputLabel.textContent = config.inputLabel;
+    aiInput.placeholder = config.placeholder;
+    aiRunLabel.textContent = config.buttonLabel;
+  }
+
+  function updateAiMeta() {
+    aiInputMeta.textContent = formatCount(countChars(aiInput.value), 'character');
+  }
+
+  function showAiAnswer(text, meta) {
+    aiAnswer.textContent = text;
+    aiAnswerMeta.textContent = meta;
+    aiAnswerCard.hidden = false;
+    aiAnswer.scrollTop = 0;
+  }
+
+  function askAi() {
+    if (aiPending) return;
+    var input = aiInput.value.trim();
+    var config = AI_TASKS[aiCurrentTask];
+
+    if (input === '') {
+      setStatus(aiStatus, config.emptyMessage, 'error');
+      aiInput.focus();
+      return;
+    }
+
+    aiPending = true;
+    aiRun.disabled = true;
+    aiRun.setAttribute('aria-busy', 'true');
+    setStatus(aiStatus, config.pendingMessage);
+    aiAnswerCard.hidden = true;
+
+    fetch('/api/ai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ task: aiCurrentTask, input: input })
+    }).then(function (response) {
+      return response.json().catch(function () { return null; }).then(function (data) {
+        return { response: response, data: data };
+      });
+    }).then(function (result) {
+      var response = result.response;
+      var data = result.data;
+
+      if (response.status === 404) {
+        setStatus(aiStatus, 'The AI proxy is only available when the app runs on its server. Run or publish the app to use the AI helper.', 'error');
+        return;
+      }
+      if (!response.ok) {
+        setStatus(aiStatus, (data && data.error) || ('The AI helper returned HTTP ' + response.status + '.'), 'error');
+        return;
+      }
+      if (!data || typeof data.answer !== 'string' || !data.answer.trim()) {
+        setStatus(aiStatus, 'The AI helper returned an empty answer. Try again.', 'error');
+        return;
+      }
+
+      showAiAnswer(data.answer.trim(), (data.model ? 'NVIDIA NIM · ' + data.model : 'NVIDIA NIM'));
+      setStatus(aiStatus, 'Answer ready.', 'ok');
+    }).catch(function () {
+      setStatus(aiStatus, 'Could not reach the AI helper. Check your connection and try again.', 'error');
+    }).then(function () {
+      aiPending = false;
+      aiRun.disabled = false;
+      aiRun.removeAttribute('aria-busy');
+    });
+  }
+
+  function initAi() {
+    aiTaskButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        applyAiTask(button.getAttribute('data-ai-task'));
+      });
+    });
+
+    aiInput.addEventListener('input', updateAiMeta);
+    aiInput.addEventListener('keydown', function (event) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        event.preventDefault();
+        askAi();
+      }
+    });
+    aiRun.addEventListener('click', askAi);
+
+    applyAiTask('explain');
+    updateAiMeta();
+  }
+
+  /* ------------------------------------------------------------------ *
    * UUID Generator
    * ------------------------------------------------------------------ */
 
@@ -4380,6 +4523,7 @@
   initBase();
   initLines();
   initChmod();
+  initAi();
   initUuid();
   initTimestamp();
   initColor();

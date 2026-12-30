@@ -1,0 +1,13 @@
+{
+  "name": "developer-toolbox",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Everyday developer utilities in one page, plus a serverless-style proxy for the AI helper.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
