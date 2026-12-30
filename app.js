@@ -131,6 +131,112 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Pinned tools
+   * ------------------------------------------------------------------ */
+
+  var PIN_KEY = 'devtoolbox-pins';
+  var pinnedTools = [];
+  var pinStorageOk = true;
+
+  function pinRead() {
+    try {
+      if (!window.localStorage) throw new Error('no storage');
+      var raw = window.localStorage.getItem(PIN_KEY);
+      if (!raw) return [];
+      var list = JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      // Keep the user's order, drop anything that is not a known tool or repeats.
+      var seen = {};
+      return list.filter(function (id) {
+        if (typeof id !== 'string' || !TOOLS[id] || seen[id]) return false;
+        seen[id] = true;
+        return true;
+      });
+    } catch (e) {
+      pinStorageOk = false;
+      return [];
+    }
+  }
+
+  function pinWrite() {
+    if (!pinStorageOk) return false;
+    try {
+      window.localStorage.setItem(PIN_KEY, JSON.stringify(pinnedTools));
+      return true;
+    } catch (e) {
+      pinStorageOk = false;
+      return false;
+    }
+  }
+
+  function pinHas(tool) {
+    return pinnedTools.indexOf(tool) !== -1;
+  }
+
+  function pinToggle(tool) {
+    if (!TOOLS[tool]) return false;
+    var at = pinnedTools.indexOf(tool);
+    if (at === -1) pinnedTools.push(tool);
+    else pinnedTools.splice(at, 1);
+    pinWrite();
+    pinRender();
+    return at === -1;
+  }
+
+  function pinRender() {
+    // Sidebar: a Pinned section above the Tools list, built from copies of the nav links.
+    var nav = document.querySelector('.tool-nav');
+    if (nav) {
+      var section = nav.querySelector('.pinned-section');
+      if (pinnedTools.length) {
+        if (!section) {
+          section = document.createElement('div');
+          section.className = 'pinned-section';
+          var label = document.createElement('span');
+          label.className = 'nav-label';
+          label.textContent = 'Pinned';
+          section.appendChild(label);
+          var list = document.createElement('div');
+          list.className = 'pinned-list';
+          section.appendChild(list);
+          nav.insertBefore(section, nav.firstChild);
+        } else {
+          section.hidden = false;
+        }
+        var holder = section.querySelector('.pinned-list');
+        holder.textContent = '';
+        pinnedTools.forEach(function (id) {
+          var source = document.querySelector('.tool-nav .nav-item[data-tool="' + id + '"]');
+          if (!source) return;
+          var link = source.cloneNode(true);
+          link.className = 'nav-item is-pinned';
+          link.setAttribute('data-tool', id);
+          if (id === currentTool) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+          holder.appendChild(link);
+        });
+        section.hidden = false;
+      } else if (section) {
+        nav.removeChild(section);
+      }
+    }
+
+    // Every nav link, in the pinned section and the full list alike, follows the pin state.
+    $$('.tool-nav .nav-item').forEach(function (item) {
+      item.classList.toggle('is-pinned', pinHas(item.getAttribute('data-tool')));
+    });
+    $$('[data-pin-tool]').forEach(function (button) {
+      var id = button.getAttribute('data-pin-tool');
+      var on = pinHas(id);
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      button.setAttribute('aria-label', on ? 'Unpin from top' : 'Pin to top');
+      button.title = on ? 'Unpin from top' : 'Pin to top';
+      button.classList.toggle('is-pinned', on);
+    });
+    if (paletteModal && !paletteModal.hidden) palettePaint();
+  }
+
+  /* ------------------------------------------------------------------ *
    * Navigation
    * ------------------------------------------------------------------ */
 
@@ -215,12 +321,13 @@
     if (!TOOLS[tool]) tool = 'json';
     currentTool = tool;
 
-    navItems.forEach(function (item) {
+    $$('.tool-nav .nav-item').forEach(function (item) {
       if (item.getAttribute('data-tool') === tool) {
         item.setAttribute('aria-current', 'page');
       } else {
         item.removeAttribute('aria-current');
       }
+      item.classList.toggle('is-pinned', pinHas(item.getAttribute('data-tool')));
     });
 
     panels.forEach(function (panel) {
@@ -415,7 +522,14 @@
       if (b.score !== a.score) return b.score - a.score;
       return a.tool.title.localeCompare(b.tool.title);
     });
-    return results;
+    // Pinned tools sit above everything else, in the order they were pinned. A pinned tool that
+    // matched only weakly still comes first: the pin is the user's own ordering.
+    var pinned = results.filter(function (match) { return pinHas(match.tool.id); });
+    var rest = results.filter(function (match) { return !pinHas(match.tool.id); });
+    pinned.sort(function (a, b) {
+      return pinnedTools.indexOf(a.tool.id) - pinnedTools.indexOf(b.tool.id);
+    });
+    return pinned.concat(rest);
   }
 
   // Builds a span's text with every character at one of `indices` wrapped in a <mark>.
@@ -454,8 +568,20 @@
     paletteEmpty.hidden = paletteMatches.length > 0;
     if (paletteActive >= paletteMatches.length) paletteActive = Math.max(0, paletteMatches.length - 1);
 
+    var sawUnpinned = false;
     paletteMatches.forEach(function (match, index) {
       var tool = match.tool;
+      var pinned = pinHas(tool.id);
+
+      if (!pinned && !sawUnpinned && index > 0) {
+        var head = document.createElement('li');
+        head.className = 'palette-section';
+        head.setAttribute('role', 'presentation');
+        head.textContent = 'All tools';
+        paletteList.appendChild(head);
+      }
+      if (!pinned) sawUnpinned = true;
+
       var item = document.createElement('li');
       item.className = 'palette-option';
       item.setAttribute('role', 'option');
@@ -481,6 +607,23 @@
       paletteHighlight(desc, tool.description, match.descIndices);
       copy.appendChild(desc);
       item.appendChild(copy);
+
+      var pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'palette-pin' + (pinned ? ' is-pinned' : '');
+      pin.setAttribute('data-pin-tool', tool.id);
+      pin.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+      pin.setAttribute('aria-label', pinned ? 'Unpin ' + tool.title : 'Pin ' + tool.title);
+      pin.title = pinned ? 'Unpin from top' : 'Pin to top';
+      pin.innerHTML = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M8 3h8l-1.2 6.2 2.7 2.8H6.5l2.7-2.8L8 3Z"/></svg>';
+      pin.addEventListener('click', function (event) {
+        event.stopPropagation();
+        var nowPinned = pinToggle(tool.id);
+        showToast(nowPinned ? 'Pinned to top' : 'Unpinned');
+        paletteUpdate();
+        paletteInput.focus();
+      });
+      item.appendChild(pin);
 
       item.addEventListener('mousemove', function () {
         if (paletteActive === index) return;
@@ -544,6 +687,32 @@
     var target = paletteLastFocus && document.contains(paletteLastFocus) ? paletteLastFocus : paletteOpen;
     paletteLastFocus = null;
     if (target && target.focus) target.focus();
+  }
+
+  function pinAddPanelButtons() {
+    panels.forEach(function (panel) {
+      var id = panel.getAttribute('data-panel');
+      if (!TOOLS[id] || panel.querySelector('[data-pin-tool]')) return;
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chip-btn pin-btn';
+      button.setAttribute('data-pin-tool', id);
+      button.innerHTML = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M8 3h8l-1.2 6.2 2.7 2.8H6.5l2.7-2.8L8 3Z"/></svg><span>Pin</span>';
+      button.addEventListener('click', function () {
+        var nowPinned = pinToggle(id);
+        button.querySelector('span').textContent = nowPinned ? 'Pinned' : 'Pin';
+        showToast(nowPinned ? 'Pinned to top' : 'Unpinned');
+      });
+
+      var header = panel.querySelector('.toolbar') || panel.querySelector('.card');
+      if (header) header.insertBefore(button, header.firstChild);
+    });
+  }
+
+  function initPins() {
+    pinnedTools = pinRead();
+    pinAddPanelButtons();
+    pinRender();
   }
 
   function initPalette() {
@@ -5541,6 +5710,7 @@
   }
 
   initTheme();
+  initPins();
   initNavigation();
   initPalette();
   initRecent();
