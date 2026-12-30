@@ -281,6 +281,10 @@
       title: 'Line Sorter & Deduplicator',
       description: 'Sort, deduplicate, trim, filter, and reverse lines of text live in your browser.'
     },
+    yaml: {
+      title: 'JSON to YAML',
+      description: 'Turn JSON into clean, correctly quoted YAML live, covering nested objects, lists, numbers, booleans, and empty values.'
+    },
     chmod: {
       title: 'Chmod Calculator',
       description: 'Toggle Unix permission bits or type an octal value to see the symbolic form and a chmod command.'
@@ -306,8 +310,8 @@
       description: 'Translate a five-field cron expression into plain English and see its next run times in your local time zone.'
     },
     finder: {
-      title: 'Free Tool Finder',
-      description: 'Search GitHub for free, open-source tools that fit a build, then generate a starter kit for the one you pick.'
+      title: 'NVIDIA Skill Finder',
+      description: 'Find the NVIDIA skill that fits an NVIDIA task. Reads the Roger 2.0 Library first, checks the live GitHub catalog, and labels every result by where it came from.'
     }
   };
 
@@ -316,6 +320,7 @@
   var navItems = $$('.nav-item');
   var panels = $$('.tool-panel');
   var currentTool = 'json';
+  var pendingShareHash = null;
 
   function showTool(tool, updateHash) {
     if (!TOOLS[tool]) tool = 'json';
@@ -353,12 +358,17 @@
       });
     }
 
-    var initial = location.hash.replace(/^#/, '');
-    showTool(TOOLS[initial] ? initial : 'json', !TOOLS[initial]);
+    // A shared link is "#<tool>&s=<payload>": open the tool it names, then fill in what it carried.
+    // The hash is read before showTool replaces it with the plain tool name.
+    var initialHash = location.hash;
+    var initialPart = shareToolFromHash(initialHash);
+    pendingShareHash = initialPart.payload ? initialHash : null;
+    showTool(TOOLS[initialPart.tool] ? initialPart.tool : 'json', !TOOLS[initialPart.tool]);
 
     window.addEventListener('hashchange', function () {
-      var tool = location.hash.replace(/^#/, '');
-      showTool(TOOLS[tool] ? tool : 'json', !TOOLS[tool]);
+      var part = shareToolFromHash(location.hash);
+      showTool(TOOLS[part.tool] ? part.tool : 'json', !TOOLS[part.tool]);
+      if (part.payload) shareApplyFromHash(location.hash);
     });
   }
 
@@ -787,13 +797,23 @@
 
   function describeJsonError(error, source) {
     var message = error && error.message ? error.message : String(error);
+    // Browsers word it differently: "position 12", "line 1 column 5", or neither (Safari).
     var match = /position (\d+)/i.exec(message);
+    if (!match) match = /line (\d+) column (\d+)/i.exec(message);
     if (!match) return 'Invalid JSON: ' + message;
-    var position = Math.min(Number(match[1]), source.length);
-    var before = source.slice(0, position);
-    var lines = before.split(/\r\n|\r|\n/);
-    var line = lines.length;
-    var column = lines[lines.length - 1].length + 1;
+
+    var line;
+    var column;
+    if (match.length > 2) {
+      line = Number(match[1]);
+      column = Number(match[2]);
+    } else {
+      var position = Math.min(Number(match[1]), source.length);
+      var before = source.slice(0, position);
+      var lines = before.split(/\r\n|\r|\n/);
+      line = lines.length;
+      column = lines[lines.length - 1].length + 1;
+    }
     return 'Invalid JSON at line ' + line + ', column ' + column + ': ' + message;
   }
 
@@ -3320,6 +3340,551 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * JSON to YAML
+   * ------------------------------------------------------------------ */
+
+  var yamlInput = $('yamlInput');
+  var yamlOutput = $('yamlOutput');
+  var yamlInputMeta = $('yamlInputMeta');
+  var yamlStatus = $('yamlStatus');
+
+  var YAML_RESERVED = /^(?:true|false|null|yes|no|on|off|y|n|~)$/i;
+
+  // A JSON string as a YAML scalar: plain when that is unambiguous, double-quoted otherwise.
+  function yamlScalar(value) {
+    if (value === '') return "''";
+
+    // Anything YAML would read back as something other than a string needs quotes.
+    var plain = true;
+    if (YAML_RESERVED.test(value)) plain = false;
+    if (/^[-+]?(?:\d|\.\d)/.test(value)) plain = false;
+    if (/^0[xXoObB][0-9a-fA-F_]+$/.test(value)) plain = false;
+    if (/^[-+]?\d{4}-\d{2}-\d{2}/.test(value)) plain = false;
+    // Characters that mean something to YAML at the start of a plain scalar, or anywhere.
+    if (/^[\s\-?:,[\]{}#&*!|>'"%@`]/.test(value)) plain = false;
+    if (/[\s]$/.test(value)) plain = false;
+    if (/[:#]/.test(value)) plain = false;
+    if (/[\n\r\t]/.test(value)) plain = false;
+    if (/\s{2,}/.test(value)) plain = false;
+    if (plain) return value;
+
+    return JSON.stringify(value);
+  }
+
+  function yamlKey(key) {
+    if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(key) && !YAML_RESERVED.test(key)) return key;
+    return yamlScalar(key);
+  }
+
+  function yamlIsEmpty(value) {
+    if (value === null || value === undefined) return true;
+    if (Array.isArray(value)) return value.length === 0;
+    if (typeof value === 'object') return Object.keys(value).length === 0;
+    return false;
+  }
+
+  function yamlEmptyValue(value) {
+    if (Array.isArray(value)) return '[]';
+    if (typeof value === 'object' && value !== null) return '{}';
+    return 'null';
+  }
+
+  // A JSON number as YAML text. Exponent forms are written out in full so YAML's core schema
+  // reads them as numbers rather than strings.
+  function yamlNumber(value) {
+    if (!isFinite(value)) return String(value);
+    var text = String(value);
+    var match = /^(-?)(\d)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(text);
+    if (!match) return text;
+
+    var sign = match[1];
+    var digits = match[2] + (match[3] || '');
+    var pointAt = 1 + Number(match[4]);
+    if (pointAt <= 0) return sign + '0.' + new Array(-pointAt + 1).join('0') + digits;
+    if (pointAt >= digits.length) return sign + digits + new Array(pointAt - digits.length + 1).join('0');
+    return sign + digits.slice(0, pointAt) + '.' + digits.slice(pointAt);
+  }
+
+  function yamlLines(value, depth, out) {
+    var pad = new Array(depth + 1).join('  ');
+
+    if (Array.isArray(value)) {
+      if (!value.length) {
+        out.push(pad + '[]');
+        return;
+      }
+      value.forEach(function (item) {
+        if (item === null || item === undefined) {
+          out.push(pad + '- null');
+        } else if (typeof item === 'object' && yamlIsEmpty(item)) {
+          out.push(pad + '- ' + yamlEmptyValue(item));
+        } else if (typeof item === 'object') {
+          var nested = [];
+          yamlLines(item, depth + 1, nested);
+          // The first line of the nested block sits on the dash; the rest keep their own indent.
+          out.push(pad + '- ' + nested[0].slice(pad.length + 2));
+          nested.slice(1).forEach(function (line) { out.push(line); });
+        } else if (typeof item === 'string') {
+          out.push(pad + '- ' + yamlScalar(item));
+        } else {
+          out.push(pad + '- ' + yamlNumber(item));
+        }
+      });
+      return;
+    }
+
+    if (typeof value === 'object' && value !== null) {
+      var keys = Object.keys(value);
+      if (!keys.length) {
+        out.push(pad + '{}');
+        return;
+      }
+      keys.forEach(function (key) {
+        var item = value[key];
+        if (item === null || item === undefined) {
+          out.push(pad + yamlKey(key) + ': null');
+        } else if (typeof item === 'object' && yamlIsEmpty(item)) {
+          out.push(pad + yamlKey(key) + ': ' + yamlEmptyValue(item));
+        } else if (typeof item === 'object') {
+          out.push(pad + yamlKey(key) + ':');
+          yamlLines(item, depth + 1, out);
+        } else if (typeof item === 'string') {
+          out.push(pad + yamlKey(key) + ': ' + yamlScalar(item));
+        } else {
+          out.push(pad + yamlKey(key) + ': ' + yamlNumber(item));
+        }
+      });
+      return;
+    }
+
+    // A scalar at the top level.
+    out.push(pad + (typeof value === 'string' ? yamlScalar(value) : (value === null ? 'null' : yamlNumber(value))));
+  }
+
+  function toYaml(value) {
+    var out = [];
+    yamlLines(value, 0, out);
+    return out.join('\n') + '\n';
+  }
+
+  /* --- YAML → JSON --- */
+
+  // Parses a YAML document, or throws { yamlLine, message } for the line that is wrong.
+  // Covers block mappings and sequences, flow collections, single- and double-quoted scalars,
+  // plain scalars typed by the core schema, comments, and literal/folded block scalars.
+  function parseYaml(text) {
+    var rawLines = String(text).replace(/\r\n?/g, '\n').split('\n');
+    var lines = [];
+    rawLines.forEach(function (raw, index) {
+      var stripped = raw.replace(/^ +/, '');
+      if (stripped === '' || /^\s*#/.test(stripped)) return;
+      if (/^(---|\.\.\.)\s*(#.*)?$/.test(stripped.trim())) return;
+      var indent = raw.length - stripped.length;
+      if (/\t/.test(raw.slice(0, indent))) {
+        throw yamlError(index + 1, 'Tabs cannot indent YAML — use spaces.');
+      }
+      lines.push({ no: index + 1, indent: indent, text: stripped.replace(/\s+#(?![^\'"]*[\'"])[^\s].*$/, '').replace(/\s+#$/, '').replace(/\s+$/, ''), raw: raw });
+    });
+    if (!lines.length) return null;
+
+    var pos = 0;
+    var anchors = {};
+
+    function current() { return lines[pos]; }
+    function yamlError(no, message) { var e = new Error(message); e.yamlLine = no; return e; }
+    function fail(line, message) { throw yamlError(line.no, message); }
+
+    function isSeqItem(text) { return /^-(?:$| )/.test(text); }
+
+    // The key of a block mapping entry "key: value", or null when the line is not one.
+    function splitKey(line) {
+      var text = line.text;
+      if (isSeqItem(text)) return null;
+      var quote = text.charAt(0);
+      if (quote === '"' || quote === "'") {
+        var close = findQuoteEnd(text, quote);
+        if (close === -1) return null;
+        var after = text.slice(close + 1).trim();
+        if (after.charAt(0) !== ':') return null;
+        if (after.length > 1 && after.charAt(1) !== ' ') return null;
+        return { key: parseQuoted(text.slice(0, close + 1), line), rest: after.slice(1).trim() };
+      }
+      // A plain key ends at the first ": " outside brackets, or a colon at the very end.
+      var depth = 0;
+      for (var i = 0; i < text.length; i++) {
+        var ch = text.charAt(i);
+        if (ch === '[' || ch === '{') depth++;
+        else if (ch === ']' || ch === '}') depth--;
+        else if (ch === ':' && depth === 0 && (i === text.length - 1 || text.charAt(i + 1) === ' ')) {
+          return { key: text.slice(0, i).trim(), rest: text.slice(i + 1).trim() };
+        }
+      }
+      return null;
+    }
+
+    function findQuoteEnd(text, quote) {
+      for (var i = 1; i < text.length; i++) {
+        var ch = text.charAt(i);
+        if (quote === '"' && ch === '\\') { i++; continue; }
+        if (ch === quote) {
+          if (quote === "'" && text.charAt(i + 1) === "'") { i++; continue; }
+          return i;
+        }
+      }
+      return -1;
+    }
+
+    function parseQuoted(token, line) {
+      var quote = token.charAt(0);
+      var body = token.slice(1, -1);
+      if (quote === "'") return body.replace(/''/g, "'");
+      try {
+        return JSON.parse('"' + body.replace(/"/g, '\\"').replace(/\\"/g, '"') + '"');
+      } catch (e) {
+        // Fall back to decoding the common escapes by hand.
+        return body
+          .replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\r/g, '\r')
+          .replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      }
+    }
+
+    function scalar(text, line) {
+      if (text === '') return null;
+      var first = text.charAt(0);
+      if (first === '"' || first === "'") {
+        var end = findQuoteEnd(text, first);
+        if (end === -1) fail(line, 'Unclosed ' + (first === '"' ? 'double' : 'single') + '-quoted string.');
+        if (text.slice(end + 1).trim() !== '') fail(line, 'Unexpected text after the quoted string.');
+        return parseQuoted(text, line);
+      }
+      if (first === '[' || first === '{') return flow(text, line);
+      if (first === '*' ) {
+        // An alias: the value an earlier "&name" anchor held.
+        var name = text.slice(1).trim();
+        if (!Object.prototype.hasOwnProperty.call(anchors, name)) fail(line, 'Unknown alias *' + name + '.');
+        return anchors[name];
+      }
+      if (first === '&' || first === '!') {
+        var mark = /^(&[^\s]+|!\S*)(?:\s+(.*))?$/.exec(text);
+        if (mark) {
+          var after = mark[2] === undefined ? '' : mark[2];
+          if (mark[1].charAt(0) === '!') {
+            if (/str|string/i.test(mark[1])) return after;
+            if (after === '') return null;
+          }
+          return after === '' ? null : scalar(after, line);
+        }
+      }
+      if (/^(?:null|Null|NULL|~)$/.test(text)) return null;
+      if (/^(?:true|True|TRUE|yes|Yes|YES|on|On|ON)$/.test(text)) return true;
+      if (/^(?:false|False|FALSE|no|No|NO|off|Off|OFF)$/.test(text)) return false;
+      if (/^[-+]?(?:0|[1-9][0-9]*)$/.test(text)) return Number(text);
+      if (/^[-+]?0x[0-9a-fA-F]+$/.test(text)) return Number(text);
+      if (/^[-+]?0o[0-7]+$/.test(text)) return Number(text);
+      if (/^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$/.test(text)) return Number(text);
+      if (/^[-+]?\.(?:inf|Inf|INF)$/.test(text)) return text.charAt(0) === '-' ? -Infinity : Infinity;
+      if (/^\.(?:nan|NaN|NAN)$/.test(text)) return null;
+      return text;
+    }
+
+    // Flow collections on one line: [a, b], {k: v}.
+    function flow(text, line) {
+      var flat = text;
+      var i = 0;
+
+      function skip() { while (i < flat.length && /\s/.test(flat.charAt(i))) i++; }
+      function value() {
+        skip();
+        var ch = flat.charAt(i);
+        if (ch === '[') {
+          i++;
+          var list = [];
+          skip();
+          if (flat.charAt(i) === ']') { i++; return list; }
+          while (true) {
+            list.push(value());
+            skip();
+            if (flat.charAt(i) === ',') { i++; skip(); if (flat.charAt(i) === ']') { i++; return list; } continue; }
+            if (flat.charAt(i) === ']') { i++; return list; }
+            fail(line, 'Malformed flow list — expected , or ].');
+          }
+        }
+        if (ch === '{') {
+          i++;
+          var object = {};
+          skip();
+          if (flat.charAt(i) === '}') { i++; return object; }
+          while (true) {
+            skip();
+            var key = atom(true);
+            skip();
+            if (flat.charAt(i) !== ':') fail(line, 'Malformed flow mapping — expected : after a key.');
+            i++;
+            var item = value();
+            object[String(key)] = item;
+            skip();
+            if (flat.charAt(i) === ',') { i++; skip(); if (flat.charAt(i) === '}') { i++; return object; } continue; }
+            if (flat.charAt(i) === '}') { i++; return object; }
+            fail(line, 'Malformed flow mapping — expected , or }.');
+          }
+        }
+        return atom(false);
+      }
+      function atom(isKey) {
+        skip();
+        var ch = flat.charAt(i);
+        if (ch === '"' || ch === "'") {
+          var end = findQuoteEnd(flat.slice(i), ch);
+          if (end === -1) fail(line, 'Unclosed quoted string.');
+          var token = flat.slice(i, i + end + 1);
+          i += end + 1;
+          return parseQuoted(token, line);
+        }
+        var start = i;
+        while (i < flat.length) {
+          var c = flat.charAt(i);
+          if (c === ',' || c === ']' || c === '}') break;
+          if (isKey && c === ':') break;
+          i++;
+        }
+        return scalar(flat.slice(start, i).trim(), line);
+      }
+
+      var result = value();
+      skip();
+      if (i < flat.length) fail(line, 'Unexpected text after the flow collection.');
+      return result;
+    }
+
+    function blockScalar(lines, style, line) {
+      // Content lines are the ones indented deeper than the parent line.
+      var collected = [];
+      var parentIndent = line.indent;
+      var contentIndent = null;
+      while (pos < lines.length) {
+        var next = lines[pos];
+        if (next.indent <= parentIndent) break;
+        if (contentIndent === null) contentIndent = next.indent;
+        collected.push(next.raw.slice(contentIndent));
+        pos++;
+      }
+      if (style === '>') return collected.join(' ');
+      return collected.join('\n') + (collected.length ? '\n' : '');
+    }
+
+    function parseBlock(minIndent) {
+      var line = current();
+      if (!line) return null;
+      if (line.indent < minIndent) return null;
+
+      if (isSeqItem(line.text)) return parseSequence(line.indent);
+      if (splitKey(line)) return parseMapping(line.indent);
+      // A lone scalar, possibly a block scalar or a flow collection spanning several lines.
+      pos++;
+      var text = line.text;
+      if (/^[|>][+-]?[0-9]?$/.test(text)) return blockScalar(lines, text.charAt(0), line);
+      while (needsMore(text) && pos < lines.length && lines[pos].indent >= line.indent) {
+        text += ' ' + lines[pos].text;
+        pos++;
+      }
+      return scalar(text, line);
+    }
+
+    function needsMore(text) {
+      var depth = 0;
+      var quote = null;
+      for (var i = 0; i < text.length; i++) {
+        var ch = text.charAt(i);
+        if (quote) {
+          if (quote === '"' && ch === '\\') { i++; continue; }
+          if (ch === quote) quote = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'") quote = ch;
+        else if (ch === '[' || ch === '{') depth++;
+        else if (ch === ']' || ch === '}') depth--;
+      }
+      return depth > 0 || quote !== null;
+    }
+
+    function parseSequence(indent) {
+      var list = [];
+      while (pos < lines.length) {
+        var line = current();
+        if (line.indent < indent) break;
+        if (line.indent > indent) fail(line, 'Unexpected indentation in a list.');
+        if (!isSeqItem(line.text)) break;
+
+        var rest = line.text.slice(1).trim();
+        pos++;
+        if (rest === '') {
+          // "- " alone: the item is the block below, or null when there is none.
+          if (pos < lines.length && lines[pos].indent > indent) list.push(parseBlock(lines[pos].indent));
+          else list.push(null);
+          continue;
+        }
+        if (/^[|>][+-]?[0-9]?$/.test(rest)) {
+          list.push(blockScalar(lines, rest.charAt(0), line));
+          continue;
+        }
+        // Anything after the dash starts a block at the dash's content column: a mapping
+        // ("- key: value"), a nested list ("- - 1"), or a scalar. Splice that text back as a
+        // line and let the block parser read it; any deeper follow-up lines belong to it.
+        var itemIndent = line.indent + 2;
+        var hasFollower = pos < lines.length && lines[pos].indent > indent;
+        var splices = isSeqItem(rest) || !!splitKey({ text: rest, no: line.no }) || hasFollower;
+        if (splices && !/^["'[{]/.test(rest)) {
+          lines.splice(pos, 0, { no: line.no, indent: itemIndent, text: rest, raw: ' '.repeat(itemIndent) + rest });
+          list.push(parseBlock(itemIndent));
+          continue;
+        }
+        var scan = rest;
+        if (needsMore(rest)) {
+          // A flow collection spread over several lines continues on the following deeper lines.
+          while (pos < lines.length && lines[pos].indent > indent) { scan += ' ' + lines[pos].text; pos++; }
+          if (needsMore(scan)) fail(line, 'Unclosed flow collection.');
+        }
+        list.push(scalar(scan, line));
+      }
+      return list;
+    }
+
+    function parseMapping(indent) {
+      var object = {};
+      while (pos < lines.length) {
+        var line = current();
+        if (line.indent < indent) break;
+        if (line.indent > indent) fail(line, 'Unexpected indentation in a mapping.');
+        if (isSeqItem(line.text)) break;
+        var entry = splitKey(line);
+        if (!entry) fail(line, 'Expected "key: value", a list item, or a comment.');
+        if (entry.key === '' && line.text.charAt(0) === ':') fail(line, 'Missing key before ":".');
+
+        pos++;
+        var rest = entry.rest;
+        // "key: &name" anchors the block that follows.
+        var anchor = /^&([^\s]+)$/.exec(rest);
+        if (anchor) rest = '';
+        var value;
+        if (rest === '') {
+          // The value is the block below, or null when there is none.
+          if (pos < lines.length && lines[pos].indent > indent) value = parseBlock(lines[pos].indent);
+          else if (pos < lines.length && lines[pos].indent === indent && isSeqItem(lines[pos].text)) value = parseSequence(indent);
+          else value = null;
+        } else if (/^[|>][+-]?[0-9]?$/.test(rest)) {
+          value = blockScalar(lines, rest.charAt(0), line);
+        } else {
+          var scan = rest;
+          if (needsMore(rest)) {
+            while (pos < lines.length && lines[pos].indent > indent) { scan += ' ' + lines[pos].text; pos++; }
+            if (needsMore(scan)) fail(line, 'Unclosed flow collection or quoted string.');
+          }
+          value = scalar(scan, line);
+        }
+        if (anchor) anchors[anchor[1]] = value;
+        object[entry.key] = value;
+      }
+      return object;
+    }
+
+    var result = parseBlock(lines[0].indent);
+    if (pos < lines.length) {
+      var leftover = lines[pos];
+      throw yamlError(leftover.no, 'Unexpected content — check this line’s indentation.');
+    }
+    return result;
+  }
+
+  var yamlMode = 'j2y';
+  var yamlModeButtons = $$('[data-yaml-mode]');
+
+  function setYamlMode(mode) {
+    yamlMode = mode === 'y2j' ? 'y2j' : 'j2y';
+    yamlModeButtons.forEach(function (button) {
+      var active = button.getAttribute('data-yaml-mode') === yamlMode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    var toYamlMode = yamlMode === 'j2y';
+    $('yamlInputLabel').textContent = toYamlMode ? 'JSON input' : 'YAML input';
+    $('yamlOutputLabel').textContent = toYamlMode ? 'YAML output' : 'JSON output';
+    $('yamlCopy').setAttribute('aria-label', toYamlMode ? 'Copy YAML output' : 'Copy JSON output');
+    var input = yamlInput;
+    input.placeholder = toYamlMode
+      ? 'Paste JSON here, for example:{"name":"app","ports":[80,443]}'
+      : 'Paste YAML here, for example:name: app\nports:\n  - 80\n  - 443';
+    yamlOutput.placeholder = toYamlMode ? 'YAML will appear here…' : 'JSON will appear here…';
+    yamlOutput.setAttribute('aria-label', toYamlMode ? 'YAML output' : 'JSON output');
+  }
+
+  function updateYaml() {
+    var text = yamlInput.value;
+    yamlInputMeta.textContent = formatCount(countChars(text), 'character');
+    var toYamlMode = yamlMode === 'j2y';
+
+    if (text.trim() === '') {
+      yamlOutput.value = '';
+      setStatus(yamlStatus, toYamlMode ? 'Paste JSON to see it as YAML.' : 'Paste YAML to see it as JSON.');
+      return;
+    }
+
+    if (toYamlMode) {
+      var parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (error) {
+        yamlOutput.value = '';
+        setStatus(yamlStatus, describeJsonError(error, text), 'error');
+        return;
+      }
+      yamlOutput.value = toYaml(parsed);
+      setStatus(yamlStatus, 'Converted from JSON · top level is ' + kindPhrase(parsed) + '.', 'ok');
+      return;
+    }
+
+    var data;
+    try {
+      data = parseYaml(text);
+    } catch (error) {
+      yamlOutput.value = '';
+      if (error && error.yamlLine) {
+        setStatus(yamlStatus, 'Invalid YAML at line ' + error.yamlLine + ': ' + error.message, 'error');
+      } else {
+        setStatus(yamlStatus, 'Could not read this YAML: ' + (error && error.message ? error.message : 'unknown error'), 'error');
+      }
+      return;
+    }
+    yamlOutput.value = JSON.stringify(data, null, 2) + (data === null ? '' : '\n');
+    setStatus(yamlStatus, 'Converted from YAML · top level is ' + kindPhrase(data) + '.', 'ok');
+  }
+
+  function kindPhrase(value) {
+    var kind = Array.isArray(value) ? 'list' : (value === null ? 'value' : typeof value);
+    return (/^[aeiou]/.test(kind) ? 'an ' : 'a ') + kind;
+  }
+
+  function initYaml() {
+    yamlInput.addEventListener('input', updateYaml);
+    yamlModeButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var mode = button.getAttribute('data-yaml-mode');
+        if (mode === yamlMode) return;
+        setYamlMode(mode);
+        updateYaml();
+      });
+    });
+
+    $('yamlClear').addEventListener('click', function () {
+      yamlInput.value = '';
+      updateYaml();
+      yamlInput.focus();
+    });
+
+    setYamlMode('j2y');
+    updateYaml();
+  }
+
+  /* ------------------------------------------------------------------ *
    * Chmod Calculator
    * ------------------------------------------------------------------ */
 
@@ -4549,116 +5114,141 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Free Tool Finder
+   * NVIDIA Skill Finder
+   *
+   * Built on Roger 2.0's rules (DESIGN.md rev 2, layers/4-library,
+   * nvidia-skill-finder skill):
+   *  - the Library (the NVIDIA skills standing in Roger) is read first;
+   *  - the live catalog at github.com/NVIDIA/skills is the source of truth
+   *    for names, lanes and availability;
+   *  - every result is labelled by where it came from: SHELF (stands in
+   *    the Roger Library), CATALOG (live catalog only), UNPROVEN (could
+   *    not be checked);
+   *  - nothing is installed without the user's say-so.
    * ------------------------------------------------------------------ */
 
   var FINDER_STORAGE_KEY = 'devtoolbox-finder';
-  var FINDER_SEARCH_URL = 'https://api.github.com/search/repositories';
-  var FINDER_KIND_HINTS = {
-    any: '',
-    cli: 'cli command line',
-    library: '',
-    mcp: 'mcp server',
-    action: 'github action'
+  var FINDER_CATALOG_URL = 'https://raw.githubusercontent.com/NVIDIA/skills/main/skills.sh.json';
+  var FINDER_SKILL_RAW = 'https://raw.githubusercontent.com/NVIDIA/skills/main/skills/';
+  var FINDER_CATALOG_PAGE = 'https://github.com/NVIDIA/skills/tree/main/skills';
+  var FINDER_SOURCE_LABELS = {
+    library: 'SHELF',
+    catalog: 'CATALOG',
+    unproven: 'UNPROVEN'
   };
 
-  // Shown only when GitHub cannot be reached, so the finder still says something useful offline.
-  var FINDER_OFFLINE = [
-    { full_name: 'FFmpeg/FFmpeg', html_url: 'https://github.com/FFmpeg/FFmpeg', description: 'Record, convert, and stream audio and video.', license: { spdx_id: 'LGPL-2.1' }, language: 'C', stargazers_count: 47000, pushed_at: null, topics: ['video', 'audio', 'ffmpeg', 'transcode', 'media'] },
-    { full_name: 'jgm/pandoc', html_url: 'https://github.com/jgm/pandoc', description: 'Universal document converter between Markdown, HTML, DOCX, PDF, and more.', license: { spdx_id: 'GPL-2.0' }, language: 'Haskell', stargazers_count: 34000, pushed_at: null, topics: ['document', 'convert', 'markdown', 'pdf', 'docx'] },
-    { full_name: 'tesseract-ocr/tesseract', html_url: 'https://github.com/tesseract-ocr/tesseract', description: 'Open-source OCR engine for extracting text from images.', license: { spdx_id: 'Apache-2.0' }, language: 'C++', stargazers_count: 60000, pushed_at: null, topics: ['ocr', 'image', 'text', 'extract', 'pdf'] },
-    { full_name: 'ImageMagick/ImageMagick', html_url: 'https://github.com/ImageMagick/ImageMagick', description: 'Create, edit, compose, and convert images from the command line.', license: { spdx_id: 'ImageMagick' }, language: 'C', stargazers_count: 12000, pushed_at: null, topics: ['image', 'resize', 'convert', 'crop', 'graphics'] },
-    { full_name: 'evanw/esbuild', html_url: 'https://github.com/evanw/esbuild', description: 'Extremely fast JavaScript bundler and minifier.', license: { spdx_id: 'MIT' }, language: 'Go', stargazers_count: 38000, pushed_at: null, topics: ['javascript', 'bundle', 'minify', 'build', 'typescript'] },
-    { full_name: 'microsoft/playwright', html_url: 'https://github.com/microsoft/playwright', description: 'Browser automation for end-to-end testing and scraping.', license: { spdx_id: 'Apache-2.0' }, language: 'TypeScript', stargazers_count: 68000, pushed_at: null, topics: ['browser', 'automation', 'test', 'scrape'] },
-    { full_name: 'BurntSushi/ripgrep', html_url: 'https://github.com/BurntSushi/ripgrep', description: 'Fast recursive search across files.', license: { spdx_id: 'MIT' }, language: 'Rust', stargazers_count: 48000, pushed_at: null, topics: ['search', 'grep', 'files', 'text'] },
-    { full_name: 'mozilla/pdf.js', html_url: 'https://github.com/mozilla/pdf.js', description: 'PDF reader and text extraction in JavaScript.', license: { spdx_id: 'Apache-2.0' }, language: 'JavaScript', stargazers_count: 48000, pushed_at: null, topics: ['pdf', 'text', 'extract', 'render', 'javascript'] },
-    { full_name: 'orhun/git-cliff', html_url: 'https://github.com/orhun/git-cliff', description: 'Highly customizable changelog generator from git history.', license: { spdx_id: 'MIT' }, language: 'Rust', stargazers_count: 18000, pushed_at: null, topics: ['changelog', 'git', 'release', 'notes'] }
+  // The lanes of the NVIDIA catalog (taxonomy-routing.md), used to read
+  // the question as an NVIDIA task before anything is fetched.
+  var FINDER_LANES = [
+    { lane: 'Agentic AI', words: ['rag', 'agent', 'agents', 'evaluation', 'eval', 'tool', 'policy', 'sandbox', 'nemoclaw', 'retriever', 'retrieval'] },
+    { lane: 'Physical AI', words: ['autonomy', 'simulation', 'synthetic', 'embodied', 'omniverse', 'openusd', 'usd', 'simready', 'nurec', 'defect', 'augmentation'] },
+    { lane: 'Robotics', words: ['jetson', 'jetpack', 'l4t', 'bsp', 'flash', 'flashing', 'sdk manager', 'force recovery', 'camera', 'fan', 'pinmux', 'pcie', 'carrier', 'robot', 'robotics'] },
+    { lane: 'Vision AI', words: ['video', 'vision', 'deepstream', 'vss', 'tao', 'dicom', 'medical', 'imaging', 'ocr', 'detection', 'segmentation'] },
+    { lane: 'Conversational AI', words: ['speech', 'voice', 'asr', 'tts', 'nmt', 'nemotron speech', 'riva', 'transcription'] },
+    { lane: 'Simulation and Modeling', words: ['weather', 'climate', 'physics', 'earth2', 'sionna', 'newton', 'alcami', 'molecular'] },
+    { lane: 'Data Science', words: ['cudf', 'rapids', 'pandas', 'dataframe', 'dataframes', 'cugraph', 'graph', 'numpy', 'scipy', 'parquet', 'etl', 'kumo', 'cuml'] },
+    { lane: 'Training AI', words: ['training', 'train', 'distributed', 'megatron', 'mcore', 'nemo', 'finetune', 'fine-tune', 'pretrain', 'nvflare', 'federated', 'data designer'] },
+    { lane: 'Inference AI', words: ['serving', 'serve', 'router', 'inference', 'dynamo', 'nim', 'triton', 'trtllm', 'disaggregated', 'kv'] },
+    { lane: 'Decision Optimization', words: ['routing', 'scheduling', 'resource', 'optimization', 'cuopt', 'milp', 'linear program'] },
+    { lane: 'GPU Development', words: ['cuda', 'kernel', 'kernels', 'profiling', 'nsight', 'compute-sanitizer', 'tilegym', 'cute', 'cutlass', 'nvshmem', 'nccl'] },
+    { lane: 'Quantum Computing', words: ['cuda-q', 'cudaq', 'quantum', 'qubit'] },
+    { lane: 'Infrastructure', words: ['cluster', 'deploy', 'deployment', 'holoscan', 'run:ai', 'runai', 'dgx', 'spark', 'k8s', 'kubernetes', 'slurm'] },
+    { lane: 'Networking', words: ['doca', 'bluefield', 'dpu', 'connectx', 'rdma', 'roce', 'ethernet', 'flow', 'gpunetio', 'nic', 'network'] }
+  ];
+
+  // The products and words that make a question plausibly NVIDIA's business.
+  var FINDER_NVIDIA_WORDS = [
+    'nvidia', 'cuda', 'gpu', 'nims', 'nim', 'nemo', 'nemotron', 'omniverse', 'openusd', 'simready', 'isaac',
+    'cuopt', 'rapids', 'cudf', 'cugraph', 'cupy', 'dynamo', 'holoscan', 'tensorrt', 'trt', 'deepstream', 'vss',
+    'jetson', 'jetpack', 'l4t', 'bsp', 'tao', 'ngc', 'nvcf', 'doca', 'bluefield', 'connectx', 'dpu', 'nvflare',
+    'cuda-q', 'triton', 'nvshmem', 'nccl', 'cutlass', 'tilegym', 'kumo', 'earth2', 'sionna', 'newton', 'cuml'
   ];
 
   var finderNeed = $('finderNeed');
-  var finderLang = $('finderLang');
+  var finderKind = 'library';
   var finderRun = $('finderRun');
   var finderClear = $('finderClear');
   var finderStatus = $('finderStatus');
   var finderResults = $('finderResults');
-  var finderKitCard = $('finderKitCard');
-  var finderKitTitle = $('finderKitTitle');
-  var finderKit = $('finderKit');
-  var finderDownload = $('finderDownload');
-  var finderKitStatus = $('finderKitStatus');
-  var finderKind = 'any';
   var finderSearching = false;
-  var finderKitName = 'tool-starter-kit.md';
 
-  function finderSlug(text) {
-    var slug = String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    return slug.slice(0, 40) || 'tool';
+  // The live catalog, fetched once per visit: { lanes: [{title, description, skills: []}], bySkill: {slug: {lane, title}} }
+  var finderCatalog = null;
+  // The Roger Library index, when the page can reach it (a server behind the
+  // page serves layers/4-library/shelves/nvidia-agent-skills.json); on a bare
+  // preview it is null and every result is honestly labelled CATALOG.
+  var finderLibrary = null;
+  var finderLibraryChecked = false;
+
+  function finderSquash(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim();
   }
 
-  function finderCount(value) {
-    if (!value) return '0';
-    if (value >= 1000) return (value / 1000).toFixed(value >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'k';
-    return String(value);
+  function finderTitle(slug) {
+    return slug.split('-').map(function (part) {
+      if (/^(ai|ar|vfx|afx|cudf|cugraph|cuopt|cuda|cudaq|gpu|llm|vlm|nim|nemo|nv|rg|rag|doc|cu|trt|tts|asr|i4h|ov|usd|moe|kv|cp|tp|dp|pp|gpu|hpc|api|sdk|mcp|hf|cudnn|nccl|nvshmem)$/i.test(part)) return part.toUpperCase();
+      return part.charAt(0).toUpperCase() + part.slice(1);
+    }).join(' ');
   }
 
-  function finderAge(iso) {
-    var time = iso ? Date.parse(iso) : NaN;
-    if (!time || isNaN(time)) return 'unknown';
-    var days = Math.floor((Date.now() - time) / 86400000);
-    if (days <= 0) return 'today';
-    if (days === 1) return 'yesterday';
-    if (days < 30) return days + ' days ago';
-    var months = Math.floor(days / 30);
-    if (months < 24) return months + ' month' + (months === 1 ? '' : 's') + ' ago';
-    return Math.floor(months / 12) + ' years ago';
-  }
-
-  function finderLicense(repo) {
-    var id = repo && repo.license && repo.license.spdx_id;
-    if (!id || id === 'NOASSERTION') return '';
-    return id;
-  }
-
-  function finderQuery(terms) {
-    var parts = terms.map(function (word) {
-      return /^[A-Za-z0-9_.+-]+$/.test(word) ? word : '"' + word.replace(/"/g, '') + '"';
+  // Where does the question belong? The lane whose words it uses most.
+  function finderGuessLane(question) {
+    var text = ' ' + question.toLowerCase().replace(/[-\/]+/g, ' ').replace(/\s+/g, ' ') + ' ';
+    var best = null;
+    FINDER_LANES.forEach(function (entry) {
+      var hits = 0;
+      entry.words.forEach(function (word) {
+        if (text.indexOf(' ' + word + ' ') !== -1) hits += 1;
+        else if (text.indexOf(word) !== -1) hits += 0.5;
+      });
+      if (hits > 0 && (!best || hits > best.hits)) best = { lane: entry.lane, hits: hits };
     });
-    var hint = FINDER_KIND_HINTS[finderKind];
-    if (hint) parts.push(hint);
-    if (finderLang.value) parts.push('language:' + finderLang.value);
-    parts.push('archived:false', 'fork:false');
-    return parts.join(' ');
+    return best ? best.lane : null;
   }
 
-  function finderScore(repo, terms) {
-    var haystack = [
-      repo.name || '',
-      repo.full_name || '',
-      repo.description || '',
-      (repo.topics || []).join(' ')
-    ].join(' ').toLowerCase();
+  function finderLooksNvidia(question) {
+    var text = question.toLowerCase();
+    return FINDER_NVIDIA_WORDS.some(function (word) { return text.indexOf(word) !== -1; });
+  }
 
-    var score = 0;
-    terms.forEach(function (term) {
-      if (term.length > 2 && haystack.indexOf(term.toLowerCase()) !== -1) score += 3;
+  function finderLoadCatalog() {
+    if (finderCatalog) return Promise.resolve(finderCatalog);
+    return fetch(FINDER_CATALOG_URL).then(function (response) {
+      if (!response.ok) throw new Error('catalog answered ' + response.status);
+      return response.json();
+    }).then(function (data) {
+      var bySkill = {};
+      var lanes = [];
+      (data.groupings || []).forEach(function (group) {
+        var entry = { title: group.title || '', description: finderSquash(group.description), skills: [] };
+        (group.skills || []).forEach(function (slug) {
+          if (typeof slug !== 'string') return;
+          entry.skills.push(slug);
+          if (!bySkill[slug]) bySkill[slug] = { lane: entry.title, description: entry.description };
+        });
+        lanes.push(entry);
+      });
+      finderCatalog = { lanes: lanes, bySkill: bySkill };
+      return finderCatalog;
     });
+  }
 
-    var stars = repo.stargazers_count || 0;
-    score += Math.min(4, Math.log(stars + 1) / Math.LN10 * 1.4);
-
-    var pushed = repo.pushed_at ? Date.parse(repo.pushed_at) : 0;
-    if (pushed) {
-      var days = (Date.now() - pushed) / 86400000;
-      if (days <= 180) score += 2;
-      else if (days <= 540) score += 1;
-      else if (days > 1095) score -= 1.5;
-    }
-
-    if (finderLicense(repo)) score += 2;
-    else score -= 1.5;
-
-    if (repo.archived) score -= 3;
-    return score;
+  // The Roger Library shelf, when reachable: the server route reads the shelf
+  // and checks each linked skill folder is really there. On a bare preview
+  // with no server behind it the Library is unknown, and results say so.
+  function finderLoadLibrary() {
+    if (finderLibraryChecked) return Promise.resolve(finderLibrary);
+    finderLibraryChecked = true;
+    return fetch('/api/skills-library').then(function (response) {
+      if (!response.ok) return null;
+      return response.json();
+    }).then(function (data) {
+      if (!data || !Array.isArray(data.skills)) return null;
+      var bySlug = {};
+      data.skills.forEach(function (slug) { bySlug[slug] = true; });
+      finderLibrary = { shelf: data.shelf || 'NVIDIA Agent Skills', bySlug: bySlug, count: data.skills.length, missing: data.missing || [] };
+      return finderLibrary;
+    }).catch(function () { return null; });
   }
 
   function finderBadge(text, kind) {
@@ -4668,6 +5258,7 @@
     return badge;
   }
 
+  // A result: one skill, with its label saying where its claim came from.
   function finderRenderList(items, emptyMessage) {
     finderResults.textContent = '';
 
@@ -4680,207 +5271,78 @@
       return;
     }
 
-    items.forEach(function (repo) {
-      var item = document.createElement('article');
-      item.className = 'finder-item';
+    items.forEach(function (item) {
+      var card = document.createElement('article');
+      card.className = 'finder-item';
 
       var head = document.createElement('div');
       head.className = 'finder-item-head';
-      var link = document.createElement('a');
-      link.className = 'finder-name';
-      link.href = repo.html_url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = repo.full_name;
-      head.appendChild(link);
-      if (repo.stargazers_count) head.appendChild(finderBadge('★ ' + finderCount(repo.stargazers_count), 'stars'));
-      item.appendChild(head);
+      var name = document.createElement('a');
+      name.className = 'finder-name';
+      name.href = FINDER_CATALOG_PAGE + '/' + item.slug;
+      name.target = '_blank';
+      name.rel = 'noopener noreferrer';
+      name.textContent = item.slug;
+      head.appendChild(name);
+      head.appendChild(finderBadge(FINDER_SOURCE_LABELS[item.source] || 'UNPROVEN', item.source));
+      card.appendChild(head);
 
-      if (repo.description) {
-        var desc = document.createElement('p');
-        desc.className = 'finder-desc';
-        desc.textContent = repo.description;
-        item.appendChild(desc);
-      }
+      var desc = document.createElement('p');
+      desc.className = 'finder-desc';
+      desc.textContent = item.description || 'No description in the catalog yet — its SKILL.md on GitHub tells what it does.';
+      card.appendChild(desc);
 
       var badges = document.createElement('div');
       badges.className = 'finder-badges';
-      var license = finderLicense(repo);
-      badges.appendChild(finderBadge(license ? license : 'No licence', license ? 'license' : 'warn'));
-      if (repo.language) badges.appendChild(finderBadge(repo.language));
-      badges.appendChild(finderBadge('Updated ' + finderAge(repo.pushed_at)));
-      if (repo.archived) badges.appendChild(finderBadge('Archived', 'warn'));
-      item.appendChild(badges);
+      if (item.lane) badges.appendChild(finderBadge(item.lane));
+      badges.appendChild(finderBadge(item.source === 'library'
+        ? 'Stands in the Roger Library'
+        : (item.source === 'catalog' ? 'Listed in the live NVIDIA catalog' : 'Could not be checked')));
+      card.appendChild(badges);
 
       var actions = document.createElement('div');
       actions.className = 'finder-actions';
-      var kitButton = document.createElement('button');
-      kitButton.type = 'button';
-      kitButton.className = 'btn btn-primary';
-      kitButton.textContent = 'Generate kit';
-      kitButton.addEventListener('click', function () {
-        finderGenerateKit(repo);
-      });
-      actions.appendChild(kitButton);
-
       var open = document.createElement('a');
       open.className = 'btn btn-ghost';
-      open.href = repo.html_url;
+      open.href = 'https://github.com/NVIDIA/skills/tree/main/skills/' + item.slug;
       open.target = '_blank';
       open.rel = 'noopener noreferrer';
-      open.textContent = 'Open on GitHub';
+      open.textContent = 'Open SKILL.md';
       actions.appendChild(open);
-      item.appendChild(actions);
 
-      finderResults.appendChild(item);
+      var install = document.createElement('button');
+      install.type = 'button';
+      install.className = 'btn btn-primary';
+      install.textContent = 'Copy install command';
+      install.addEventListener('click', function () {
+        // The Finder skill's rule: recommend, never install without the user's say-so.
+        var command = 'npx skills add nvidia/skills --skill ' + item.slug + ' --global --yes';
+        copyText(command).then(function (ok) {
+          showToast(ok ? 'Install command copied — run it yourself when ready' : 'Couldn’t copy automatically');
+        });
+      });
+      actions.appendChild(install);
+      card.appendChild(actions);
+
+      finderResults.appendChild(card);
     });
 
     finderResults.hidden = false;
-  }
-
-  function finderOfflineMatches(terms) {
-    if (!terms.length) return [];
-    return FINDER_OFFLINE.filter(function (tool) {
-      var haystack = [tool.full_name, tool.description, (tool.topics || []).join(' ')].join(' ').toLowerCase();
-      return terms.some(function (term) {
-        return haystack.indexOf(term.toLowerCase()) !== -1;
-      });
-    }).slice(0, 6);
-  }
-
-  function finderInstallHint(repo) {
-    var lang = finderLang.value || repo.language || '';
-    if (finderKind === 'action') {
-      return 'uses: ' + repo.full_name + '@main   # replace main with the latest release tag';
-    }
-    if (lang === 'JavaScript' || lang === 'TypeScript') return 'npm install ' + repo.name;
-    if (lang === 'Python') return 'pip install ' + repo.name;
-    if (lang === 'Go') return 'go get github.com/' + repo.full_name;
-    if (lang === 'Rust') return 'cargo add ' + repo.name;
-    if (lang === 'Ruby') return 'gem install ' + repo.name;
-    return 'git clone https://github.com/' + repo.full_name + '.git';
-  }
-
-  function finderKitText(repo, need) {
-    var slug = finderSlug(repo.name);
-    var license = finderLicense(repo);
-    var licenseNote = license || 'No licence declared — check the repo before shipping it';
-    var install = finderInstallHint(repo);
-    var kind = finderKind === 'any' ? 'library' : finderKind;
-
-    var manifest = {
-      id: slug,
-      capability: need,
-      kind: kind,
-      status: 'candidate',
-      source: {
-        type: 'github',
-        url: repo.html_url,
-        license: license || null,
-        stars: repo.stargazers_count || 0,
-        pushed_at: repo.pushed_at || null
-      },
-      auth: { type: 'none' },
-      data_sent: [],
-      adapter: 'tools/adapters/' + slug + '/adapter.js',
-      probe: 'tools/probes/' + slug + '.sh'
-    };
-
-    var lines = [];
-    lines.push('# Free tool starter kit — ' + repo.full_name);
-    lines.push('# Generated by Developer Toolbox · Free Tool Finder · ' + new Date().toISOString().slice(0, 10));
-    lines.push('# Licence: ' + licenseNote);
-    lines.push('# Repository: ' + repo.html_url);
-    lines.push('# Review the repository and its licence before adding it to a build.');
-    lines.push('');
-    lines.push('## 1. Manifest entry — tools/manifest.json');
-    lines.push('');
-    lines.push(JSON.stringify(manifest, null, 2));
-    lines.push('');
-    lines.push('## 2. Install');
-    lines.push('');
-    lines.push(install);
-    lines.push('# The package name can differ from the repo name — check the README.');
-    lines.push('');
-    lines.push('## 3. Probe — tools/probes/' + slug + '.sh');
-    lines.push('');
-    lines.push('#!/usr/bin/env bash');
-    lines.push('set -euo pipefail');
-    lines.push('url=' + JSON.stringify(repo.html_url));
-    lines.push("code=$(curl -fsS -o /dev/null -w '%{http_code}' \"$url\")");
-    lines.push('echo "' + repo.full_name + ' reachable: HTTP $code"');
-    lines.push('# Replace this with a real smoke test for: ' + need);
-    lines.push('# Then record the result in tools/manifest.json and mark the tool "verified".');
-    lines.push('');
-    lines.push('## 4. Adapter stub — tools/adapters/' + slug + '/adapter.js');
-    lines.push('');
-    lines.push('export function describe() {');
-    lines.push('  return {');
-    lines.push('    id: ' + JSON.stringify(slug) + ',');
-    lines.push('    capability: ' + JSON.stringify(need) + ',');
-    lines.push('    input: {},');
-    lines.push('    output: {},');
-    lines.push('    limits: {},');
-    lines.push('    dataSent: []');
-    lines.push('  };');
-    lines.push('}');
-    lines.push('');
-    lines.push('export async function call(input) {');
-    lines.push('  throw new Error(' + JSON.stringify('Wire ' + repo.full_name + ' here: ' + install) + ');');
-    lines.push('}');
-    lines.push('');
-    lines.push('## 5. Brief for your coding agent');
-    lines.push('');
-    lines.push(
-      'Add ' + repo.full_name + ' (' + licenseNote + ', ' + repo.html_url + ') to this project to provide: ' + need + '. ' +
-      'Install it with "' + install + '" (check the README — the package name can differ from the repo name). ' +
-      'Write tools/adapters/' + slug + '/adapter.js implementing describe() and call(), add a test against a recorded fixture, ' +
-      'update tools/manifest.json, and mark the tool "verified" only after one real call succeeds.'
-    );
-
-    return lines.join('\n');
-  }
-
-  function finderGenerateKit(repo) {
-    var need = finderNeed.value.trim() || 'a free tool from GitHub';
-    finderKitName = finderSlug(repo.name) + '-starter-kit.md';
-    finderKit.value = finderKitText(repo, need);
-    finderKitTitle.textContent = 'Starter kit for ' + repo.full_name + ' — manifest entry, install step, probe, and adapter stub.';
-    finderKitCard.hidden = false;
-    setStatus(finderKitStatus, 'Generated from GitHub data. Review the licence and repository before using it.', 'ok');
-    if (finderKitCard.scrollIntoView) finderKitCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    showToast('Starter kit ready');
-  }
-
-  function finderDownloadKit() {
-    if (!finderKit.value.trim()) return;
-    var blob = new Blob([finderKit.value], { type: 'text/markdown' });
-    var url = URL.createObjectURL(blob);
-    var link = document.createElement('a');
-    link.href = url;
-    link.download = finderKitName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    setStatus(finderKitStatus, 'Downloaded ' + finderKitName + '.', 'ok');
   }
 
   function finderRemember() {
     try {
       localStorage.setItem(FINDER_STORAGE_KEY, JSON.stringify({
         need: finderNeed.value,
-        kind: finderKind,
-        language: finderLang.value
+        kind: finderKind
       }));
     } catch (e) {}
   }
 
   function finderSetKind(kind) {
-    if (!Object.prototype.hasOwnProperty.call(FINDER_KIND_HINTS, kind)) kind = 'any';
-    finderKind = kind;
+    finderKind = kind === 'github' ? 'github' : (kind === 'any' ? 'any' : 'library');
     $$('.finder-kinds .segmented-btn').forEach(function (button) {
-      var active = button.getAttribute('data-finder-kind') === kind;
+      var active = button.getAttribute('data-finder-kind') === finderKind;
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
@@ -4891,19 +5353,75 @@
       var saved = JSON.parse(localStorage.getItem(FINDER_STORAGE_KEY) || 'null');
       if (!saved) return;
       if (saved.need) finderNeed.value = saved.need;
-      if (saved.language && finderLang.querySelector('option[value="' + saved.language + '"]')) {
-        finderLang.value = saved.language;
-      }
       if (saved.kind) finderSetKind(saved.kind);
     } catch (e) {}
+  }
+
+  // Rank catalog skills against the question, within the guessed lane first.
+  function finderRank(question, lane) {
+    var terms = question.toLowerCase().split(/[^a-z0-9-]+/).filter(function (word) { return word.length > 1; });
+    var bySkill = finderCatalog.bySkill;
+    var scored = [];
+    Object.keys(bySkill).forEach(function (slug) {
+      var info = bySkill[slug];
+      var title = finderTitle(slug).toLowerCase();
+      var text = slug + ' ' + title + ' ' + info.lane + ' ' + (info.description || '');
+      text = text.toLowerCase();
+      var score = 0;
+      terms.forEach(function (term) {
+        if (slug.toLowerCase().indexOf(term) !== -1) score += 4;
+        else if (title.indexOf(term) !== -1) score += 2;
+        if (text.indexOf(term) !== -1) score += 1;
+      });
+      if (!score) return;
+      if (lane && info.lane === lane) score += 3;
+      // The catalog carries the lane's description, not a per-skill one: the
+      // skill's own line comes later from its SKILL.md.
+      scored.push({ slug: slug, lane: info.lane, description: '', score: score });
+    });
+    scored.sort(function (a, b) {
+      return b.score - a.score || a.slug.localeCompare(b.slug);
+    });
+    return scored.slice(0, 6);
+  }
+
+  // The one-line description of a skill, from its SKILL.md: the Roger Library
+  // copy when the server has it, else the NVIDIA/skills copy on GitHub.
+  function finderLoadDescription(slug) {
+    if (finderLibrary) {
+      return fetch('/api/skills-description?slug=' + encodeURIComponent(slug)).then(function (response) {
+        if (!response.ok) throw new Error('no description');
+        return response.json();
+      }).then(function (data) { return data.description || ''; }).catch(function () { return ''; });
+    }
+    return fetch(FINDER_SKILL_RAW + slug + '/SKILL.md').then(function (response) {
+      if (!response.ok) return '';
+      return response.text();
+    }).then(function (text) {
+      var head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+      if (!head) return '';
+      var lines = head[1].split(/\r?\n/);
+      for (var i = 0; i < lines.length; i++) {
+        var match = /^description:\s*(.*)$/.exec(lines[i]);
+        if (!match) continue;
+        var value = match[1].trim();
+        if (value === '>' || value === '>-' || value === '|' || value === '|-') {
+          var parts = [];
+          while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1])) parts.push(lines[++i].trim());
+          value = parts.join(' ');
+        }
+        return value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1').replace(/\s+/g, ' ').trim();
+      }
+      return '';
+    }).catch(function () { return ''; });
   }
 
   function finderRunSearch() {
     if (finderSearching) return;
 
-    var need = finderNeed.value.trim();
-    if (!need) {
-      setStatus(finderStatus, 'Describe what your build needs first.', 'error');
+    var question = finderNeed.value.trim();
+    if (!question) {
+      setStatus(finderStatus, 'Describe the NVIDIA task or product first.', 'error');
       finderNeed.focus();
       return;
     }
@@ -4913,53 +5431,66 @@
     finderRun.disabled = true;
     finderResults.hidden = true;
     finderResults.textContent = '';
-    setStatus(finderStatus, 'Searching GitHub for free, open-source tools…');
 
-    var terms = need.toLowerCase().split(/\s+/).filter(Boolean);
-    var url = FINDER_SEARCH_URL + '?per_page=24&q=' + encodeURIComponent(finderQuery(terms));
+    // The Finder skill's gate: NVIDIA relevance first.
+    if (!finderLooksNvidia(question) && !finderGuessLane(question)) {
+      setStatus(finderStatus, 'That does not read as an NVIDIA task. The NVIDIA catalog check is for NVIDIA products, hardware, SDKs and workflows.', 'error');
+      finderSearching = false;
+      finderRun.disabled = false;
+      return;
+    }
 
-    fetch(url, { headers: { Accept: 'application/vnd.github+json' } }).then(function (response) {
-      if (response.status === 403 || response.status === 429) {
-        var reset = Number(response.headers.get('x-ratelimit-reset'));
-        var wait = reset ? Math.max(1, Math.ceil((reset * 1000 - Date.now()) / 60000)) : 1;
-        var limitError = new Error('GitHub search limit reached — wait ' + wait + ' minute' + (wait === 1 ? '' : 's') + ' and try again.');
-        limitError.friendly = true;
-        throw limitError;
-      }
-      if (!response.ok) {
-        var statusError = new Error('GitHub answered with ' + response.status + '. Try a shorter or simpler description.');
-        statusError.friendly = true;
-        throw statusError;
-      }
-      return response.json();
-    }).then(function (data) {
-      var items = (data.items || []).filter(function (repo) {
-        return repo && repo.full_name && repo.html_url;
-      }).map(function (repo) {
-        return { repo: repo, score: finderScore(repo, terms) };
-      }).sort(function (a, b) {
-        return b.score - a.score;
-      }).map(function (entry) {
-        return entry.repo;
-      }).slice(0, 8);
+    var lane = finderGuessLane(question);
+    setStatus(finderStatus, 'Checking the Roger Library and the live NVIDIA catalog' + (lane ? ' · lane: ' + lane : '') + '…');
 
-      if (!items.length) {
-        setStatus(finderStatus, 'No free tools matched “' + need + '”. Try fewer or more general words.', 'error');
-        finderRenderList([], 'Nothing matched. Try a broader description, or a different kind.');
+    Promise.all([finderLoadCatalog(), finderLoadLibrary()]).then(function (results) {
+      var catalog = results[0];
+      var library = results[1];
+      var ranked = finderRank(question, lane);
+
+      // Label every result by where its claim came from.
+      ranked.forEach(function (item) {
+        if (library && Object.prototype.hasOwnProperty.call(library.bySlug, item.slug)) item.source = 'library';
+        else item.source = 'catalog';
+      });
+
+      var shelfMatches = library ? ranked.filter(function (item) { return item.source === 'library'; }) : [];
+      var catalogOnly = ranked.filter(function (item) { return item.source === 'catalog'; });
+
+      if (finderKind === 'library') ranked = shelfMatches;
+      else if (finderKind === 'github') ranked = catalogOnly;
+
+      if (!ranked.length) {
+        // Nothing found: say so plainly and name what would prove it (UNPROVEN).
+        var reason = finderKind === 'library' && !library
+          ? 'The Roger Library shelf is not reachable from this page, so Library Mode has nothing to read here'
+          : 'No NVIDIA catalog skill matched “' + question + '”';
+        setStatus(finderStatus, reason + ' · UNPROVEN: what would settle it is a catalog search at ' + FINDER_CATALOG_PAGE + '.', 'error');
+        finderRenderList([], 'Nothing found. Try an NVIDIA product name (Jetson, cuDF, DOCA, NeMo) or a task in an NVIDIA lane.');
         return;
       }
 
-      setStatus(finderStatus, 'Found ' + formatCount(items.length, 'free candidate') + ' — ranked by licence, activity, stars, and fit.', 'ok');
-      finderRenderList(items, '');
+      var shelfCount = ranked.filter(function (item) { return item.source === 'library'; }).length;
+      var summary = 'Found ' + formatCount(ranked.length, 'skill') + ' · ' + shelfCount + ' on the Roger shelf (SHELF)';
+      if (shelfCount < ranked.length) summary += ', ' + (ranked.length - shelfCount) + ' from the live catalog (CATALOG)';
+      setStatus(finderStatus, summary + '. Copy an install command and run it when ready.', 'ok');
+      finderRenderList(ranked, '');
+
+      // Descriptions come from each skill's SKILL.md: only the results shown.
+      Promise.all(ranked.map(function (item) {
+        if (item.description) return Promise.resolve();
+        return finderLoadDescription(item.slug).then(function (description) {
+          if (!description) return;
+          item.description = description.length > 260 ? description.slice(0, 257).trimEnd() + '…' : description;
+        });
+      })).then(function () {
+        if (finderResults.hidden) return;
+        finderRenderList(ranked, '');
+      });
     }).catch(function (error) {
-      var offline = finderOfflineMatches(terms);
-      if (offline.length) {
-        var reason = error && error.friendly ? error.message : 'Could not reach GitHub.';
-        setStatus(finderStatus, reason + ' Showing the built-in offline shelf instead.', 'error');
-        finderRenderList(offline, '');
-      } else {
-        setStatus(finderStatus, error && error.friendly ? error.message : 'Could not reach GitHub. Check the connection and try again.', 'error');
-      }
+      var detail = error && error.message ? error.message : 'the catalog could not be checked';
+      setStatus(finderStatus, 'The NVIDIA catalog could not be checked (' + detail + ') · UNPROVEN: nothing is named until the catalog answers.', 'error');
+      finderRenderList([], 'UNPROVEN — the catalog could not be checked. Try again, or browse ' + FINDER_CATALOG_PAGE + '.');
     }).then(function () {
       finderSearching = false;
       finderRun.disabled = false;
@@ -4980,21 +5511,15 @@
       event.preventDefault();
       finderRunSearch();
     });
-    finderLang.addEventListener('change', finderRemember);
 
     finderClear.addEventListener('click', function () {
       finderNeed.value = '';
       finderResults.textContent = '';
       finderResults.hidden = true;
-      finderKitCard.hidden = true;
-      finderKit.value = '';
-      finderKitTitle.textContent = 'Pick a result to generate its manifest entry, install step, probe, and adapter stub.';
-      setStatus(finderKitStatus, '');
-      setStatus(finderStatus, 'Cleared. Describe what your build needs to search again.');
+      setStatus(finderStatus, 'Cleared. Describe the NVIDIA task to search again.');
       finderRemember();
     });
 
-    finderDownload.addEventListener('click', finderDownloadKit);
     finderRestore();
   }
 
@@ -5349,7 +5874,7 @@
     timestamp: ['tsInput', 'dateInput'],
     color: ['colorInput'],
     cron: ['cronExpression'],
-    finder: ['finderNeed', 'finderLang']
+    finder: ['finderNeed']
   };
 
   function toolkitFieldIds() {
@@ -5624,8 +6149,190 @@
   }
 
   /* ------------------------------------------------------------------ *
-   * Shared textarea behavior + boot
+   * Shareable links
    * ------------------------------------------------------------------ */
+
+  // A link is "#<tool>" for a plain tool, or "#<tool>&s=<payload>" when it carries an input.
+  // The payload is the tool's inputs as JSON, deflated (when the browser can) and base64url-encoded,
+  // so it stays short for large inputs and travels safely in a URL.
+  var SHARE_MAX_PAYLOAD = 200000;
+
+  function shareToolFromHash(hash) {
+    var raw = String(hash || '').replace(/^#/, '');
+    var amp = raw.indexOf('&');
+    var name = amp === -1 ? raw : raw.slice(0, amp);
+    var payload = null;
+    if (amp !== -1) {
+      raw.slice(amp + 1).split('&').forEach(function (part) {
+        if (part.indexOf('s=') === 0) payload = part.slice(2);
+      });
+    }
+    return { tool: name, payload: payload };
+  }
+
+  function shareBase64Url(bytes) {
+    var binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function shareFromBase64Url(text) {
+    var padded = text.replace(/-/g, '+').replace(/_/g, '/');
+    while (padded.length % 4) padded += '=';
+    var binary = atob(padded);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  // Deflates `text` when the browser has CompressionStream, so a long input becomes a short link.
+  // Resolves to a payload string: 'z' + base64url of the deflated bytes, or 'b' + base64url of the
+  // plain UTF-8 bytes when compression is unavailable or does not help.
+  function shareEncode(text) {
+    var bytes = new TextEncoder().encode(text);
+    var plain = 'b' + shareBase64Url(bytes);
+    if (!window.CompressionStream || !window.Response) return Promise.resolve(plain);
+
+    var stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function (buffer) {
+      var packed = 'z' + shareBase64Url(new Uint8Array(buffer));
+      return packed.length < plain.length ? packed : plain;
+    }, function () {
+      return plain;
+    });
+  }
+
+  function shareDecode(payload) {
+    var tag = payload.charAt(0);
+    if (tag !== 'z' && tag !== 'b') return Promise.resolve(null);
+    var bytes;
+    try {
+      bytes = shareFromBase64Url(payload.slice(1));
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+    if (tag === 'b') return Promise.resolve(bytes);
+    if (!window.DecompressionStream) return Promise.resolve(null);
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).arrayBuffer().then(function (buffer) {
+      return new Uint8Array(buffer);
+    }, function () {
+      return null;
+    });
+  }
+
+  // The inputs of the tool on screen that a link carries: the field the user types in, plus any
+  // settings the toolkit export keeps for that tool.
+  function sharePayloadFor(tool) {
+    var data = {};
+    var ids = TOOLKIT_FIELDS[tool] || [];
+    ids.forEach(function (id) {
+      var field = $(id);
+      if (!field) return;
+      var value = toolkitValueOf(field);
+      data[id] = value;
+    });
+    return data;
+  }
+
+  // Resolves to the link for `tool`, or null when the inputs are too large to fit in a link.
+  function shareLinkFor(tool) {
+    var base = location.href.replace(/#.*$/, '');
+    var data = sharePayloadFor(tool);
+    // Keep what differs from an empty field: any text, and the checkbox state that is not its default.
+    var relevant = Object.keys(data).filter(function (id) {
+      var value = data[id];
+      if (typeof value === 'string') return value !== '';
+      var field = $(id);
+      return field && value !== field.defaultChecked;
+    });
+    if (!relevant.length) return Promise.resolve(base + '#' + tool);
+
+    var compact = {};
+    relevant.forEach(function (id) { compact[id] = data[id]; });
+    return shareEncode(JSON.stringify(compact)).then(function (encoded) {
+      if (encoded.length > SHARE_MAX_PAYLOAD) return null;
+      return base + '#' + tool + '&s=' + encoded;
+    });
+  }
+
+  function shareCopy() {
+    shareLinkFor(currentTool).then(function (link) {
+      if (link === null) {
+        showToast('Too much text to fit in a link — copy the toolkit file instead');
+        return;
+      }
+      copyText(link).then(function (ok) {
+        if (!ok) {
+          showToast('Couldn’t copy the link automatically');
+          return;
+        }
+        showToast('Link copied');
+        var button = $('shareOpen');
+        if (button) {
+          button.classList.add('is-copied');
+          window.setTimeout(function () { button.classList.remove('is-copied'); }, 1100);
+        }
+      });
+    });
+  }
+
+  function shareApplyValues(tool, decoded) {
+    if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) return;
+    var applied = 0;
+    Object.keys(decoded).forEach(function (id) {
+      var field = $(id);
+      if (!field) return;
+      var value = decoded[id];
+      var type = (field.type || '').toLowerCase();
+      if (type === 'checkbox') {
+        if (typeof value !== 'boolean') return;
+        field.checked = value;
+      } else if (typeof value === 'string') {
+        field.value = value;
+      } else {
+        return;
+      }
+      applied += 1;
+    });
+    if (!applied) return;
+
+    // Re-run the tool's own update so the output follows the restored input.
+    Object.keys(decoded).forEach(function (id) {
+      var field = $(id);
+      if (!field) return;
+      if (field.tagName === 'SELECT' || (field.type || '').toLowerCase() === 'checkbox') {
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    if (decoded.baseInput !== undefined) updateBase();
+  }
+
+  // Opening a link with a payload fills the tool's field and lets the tool compute its output.
+  function shareApplyFromHash(hash) {
+    var part = shareToolFromHash(hash);
+    if (!part.payload || !TOOLS[part.tool]) return;
+
+    shareDecode(part.payload).then(function (bytes) {
+      if (!bytes) return;
+      var decoded;
+      try {
+        decoded = JSON.parse(new TextDecoder().decode(bytes));
+      } catch (e) {
+        return;
+      }
+      // A malformed payload must not stop the tool from opening: the tool is already shown.
+      shareApplyValues(part.tool, decoded);
+    }).catch(function () {});
+  }
+
+  function initShare() {
+    var button = $('shareOpen');
+    if (!button) return;
+    button.addEventListener('click', shareCopy);
+  }
 
   // Tab inserts two spaces in editable code areas instead of leaving the field.
   $$('.code-area').forEach(function (area) {
@@ -5726,6 +6433,7 @@
   initMarkdown();
   initBase();
   initLines();
+  initYaml();
   initChmod();
   initAi();
   initUuid();
@@ -5733,4 +6441,9 @@
   initColor();
   initCron();
   initFinder();
+  initShare();
+  if (pendingShareHash && pendingShareHash.indexOf('&s=') !== -1) {
+    shareApplyFromHash(pendingShareHash);
+    pendingShareHash = null;
+  }
 })();

@@ -7,7 +7,7 @@
   <meta name="color-scheme" content="dark light">
   <title>Developer Toolbox</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=6">
   <script>
     (function () {
       try {
@@ -47,11 +47,13 @@
       <symbol id="i-markdown" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6 15V9l2.5 3L11 9v6"/><path d="M16 9v6"/><path d="m14 13 2 2 2-2"/></symbol>
       <symbol id="i-calculator" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18.5h.01M12 18.5h.01M16 18.5h.01"/></symbol>
       <symbol id="i-sort" viewBox="0 0 24 24"><path d="M4 6h9M4 12h7M4 18h5"/><path d="M18 5v14"/><path d="m15 16 3 3 3-3"/></symbol>
+      <symbol id="i-yaml" viewBox="0 0 24 24"><path d="M8 4H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1"/><path d="M16 4h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/><path d="M8 12h8"/><path d="M12 8v8"/></symbol>
       <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/></symbol>
       <symbol id="i-robot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V5"/><circle cx="12" cy="4" r="1"/><path d="M9 13h.01M15 13h.01"/><path d="M9 16h6"/></symbol>
       <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6.5 10h.01M9.5 10h.01M12.5 10h.01M15.5 10h.01M18 10h.01M7 14h10"/></symbol>
       <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 8v4.5l3 1.8"/></symbol>
       <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></symbol>
+      <symbol id="i-share-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.9 5.02"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07l1.22-1.21"/><path d="M12 2v4"/><path d="m10 4 2-2 2 2"/></symbol>
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 20h14"/></symbol>
       <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
       <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.2h.01"/></symbol>
@@ -112,6 +114,10 @@
           <svg class="icon" aria-hidden="true"><use href="#i-sort"></use></svg>
           <span>Line Sorter</span>
         </a>
+        <a class="nav-item" href="#yaml" data-tool="yaml">
+          <svg class="icon" aria-hidden="true"><use href="#i-yaml"></use></svg>
+          <span>JSON to YAML</span>
+        </a>
         <a class="nav-item" href="#chmod" data-tool="chmod">
           <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
           <span>Chmod Calculator</span>
@@ -138,7 +144,7 @@
         </a>
         <a class="nav-item" href="#finder" data-tool="finder">
           <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
-          <span>Free Tool Finder</span>
+          <span>NVIDIA Skill Finder</span>
         </a>
       </nav>
 
@@ -157,7 +163,7 @@
         </button>
         <span class="local-note">
           <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
-          <span>Runs locally in your browser. Only the Free Tool Finder searches the web.</span>
+          <span>Runs locally in your browser. Only the NVIDIA Skill Finder searches the web.</span>
         </span>
       </div>
     </aside>
@@ -169,15 +175,20 @@
           <h1 id="pageTitle">JSON Formatter</h1>
           <p class="page-description" id="pageDescription">Format, validate, and minify JSON in a click.</p>
         </div>
-        <button class="btn palette-open" id="paletteOpen" type="button" aria-haspopup="dialog" aria-controls="paletteModal" aria-label="Search tools" title="Search tools (Ctrl/Cmd+K)">
-          <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
-          <span>Search tools</span>
-          <kbd>⌘K</kbd>
-        </button>
-        <button class="icon-btn theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Toggle color theme">
-          <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
-          <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
-        </button>
+        <div class="topbar-actions">
+          <button class="btn palette-open" id="paletteOpen" type="button" aria-haspopup="dialog" aria-controls="paletteModal" aria-label="Search tools" title="Search tools (Ctrl/Cmd+K)">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+            <span>Search tools</span>
+            <kbd>⌘K</kbd>
+          </button>
+          <button class="icon-btn share-btn" id="shareOpen" type="button" aria-label="Copy a link to this tool" title="Copy a link to this tool">
+            <svg class="icon" aria-hidden="true"><use href="#i-share-link"></use></svg>
+          </button>
+          <button class="icon-btn theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Toggle color theme">
+            <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+            <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+          </button>
+        </div>
       </header>
 
       <main class="tool-stage" id="main" tabindex="-1">
@@ -881,6 +892,49 @@
           </div>
         </section>
 
+        <!-- JSON to YAML -->
+        <section class="tool-panel" id="panel-yaml" data-panel="yaml" aria-label="JSON to YAML" hidden>
+          <div class="card">
+            <div class="toolbar">
+              <div class="segmented" role="group" aria-label="Conversion direction">
+                <button class="segmented-btn is-active" type="button" data-yaml-mode="j2y" aria-pressed="true">JSON → YAML</button>
+                <button class="segmented-btn" type="button" data-yaml-mode="y2j" aria-pressed="false">YAML → JSON</button>
+              </div>
+            </div>
+
+            <div class="editor-grid editor-grid-even">
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="yamlInput" id="yamlInputLabel">JSON input</label>
+                  <span class="pane-meta" id="yamlInputMeta">0 characters</span>
+                </div>
+                <textarea id="yamlInput" class="code-area yaml-area" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder='Paste JSON here, for example:{"name":"app","ports":[80,443]}' aria-describedby="yamlStatus"></textarea>
+              </div>
+
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="yamlOutput" id="yamlOutputLabel">YAML output</label>
+                  <span class="pane-head-side">
+                    <button class="chip-btn" type="button" data-copy-target="yamlOutput" id="yamlCopy" aria-label="Copy YAML output">
+                      <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                      <span>Copy</span>
+                    </button>
+                    <button class="btn btn-ghost yaml-clear-btn" id="yamlClear" type="button">
+                      <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                      <span>Clear</span>
+                    </button>
+                  </span>
+                </div>
+                <textarea id="yamlOutput" class="code-area yaml-area" spellcheck="false" readonly placeholder="YAML will appear here…" aria-label="YAML output"></textarea>
+              </div>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="yamlStatus" role="status" aria-live="polite">Paste JSON to see it as YAML.</span>
+            </div>
+          </div>
+        </section>
+
         <!-- Chmod Calculator -->
         <section class="tool-panel" id="panel-chmod" data-panel="chmod" aria-label="Chmod Calculator" hidden>
           <div class="card">
@@ -1325,51 +1379,34 @@
           </div>
         </section>
 
-        <!-- Free Tool Finder -->
-        <section class="tool-panel" id="panel-finder" data-panel="finder" aria-label="Free Tool Finder" hidden>
+        <!-- NVIDIA Skill Finder -->
+        <section class="tool-panel" id="panel-finder" data-panel="finder" aria-label="NVIDIA Skill Finder" hidden>
           <div class="card">
             <div class="card-heading">
               <span class="card-step">01</span>
               <div>
-                <h2>What does your build need?</h2>
-                <p>Describe the capability. The finder searches GitHub for free, open-source tools that do it, ranks them by licence, activity, stars and fit, and can generate a starter kit for the one you pick.</p>
+                <h2>What does your NVIDIA build need?</h2>
+                <p>Describe the task. The finder reads the NVIDIA skills standing in the Roger 2.0 Library first, then checks the GitHub catalog for anything else. Every result says where it came from, and nothing is claimed proven when it could not be checked.</p>
               </div>
             </div>
 
             <div class="field">
-              <label class="field-label" for="finderNeed">Capability</label>
-              <input class="input" id="finderNeed" type="text" placeholder="pdf text extraction, image resize, csv to json…" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="finderStatus">
+              <label class="field-label" for="finderNeed">NVIDIA task or product</label>
+              <input class="input" id="finderNeed" type="text" placeholder="Jetson JetPack flash, cuDF pandas acceleration, DOCA Flow, NeMo ASR…" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="finderStatus">
             </div>
 
             <div class="toolbar">
-              <div class="segmented finder-kinds" role="group" aria-label="Kind of tool">
-                <button class="segmented-btn is-active" type="button" data-finder-kind="any" aria-pressed="true">Any</button>
-                <button class="segmented-btn" type="button" data-finder-kind="cli" aria-pressed="false">CLI</button>
-                <button class="segmented-btn" type="button" data-finder-kind="library" aria-pressed="false">Library</button>
-                <button class="segmented-btn" type="button" data-finder-kind="mcp" aria-pressed="false">MCP</button>
-                <button class="segmented-btn" type="button" data-finder-kind="action" aria-pressed="false">Action</button>
+              <div class="segmented finder-kinds" role="group" aria-label="Where to look">
+                <button class="segmented-btn is-active" type="button" data-finder-kind="library" aria-pressed="true">Roger Library</button>
+                <button class="segmented-btn" type="button" data-finder-kind="github" aria-pressed="false">GitHub catalog</button>
+                <button class="segmented-btn" type="button" data-finder-kind="any" aria-pressed="false">Both</button>
               </div>
-              <label class="inline-field" for="finderLang">
-                <span>Language</span>
-                <select id="finderLang">
-                  <option value="">Any</option>
-                  <option value="JavaScript">JavaScript</option>
-                  <option value="TypeScript">TypeScript</option>
-                  <option value="Python">Python</option>
-                  <option value="Swift">Swift</option>
-                  <option value="Go">Go</option>
-                  <option value="Rust">Rust</option>
-                  <option value="Shell">Shell</option>
-                  <option value="C">C</option>
-                  <option value="C++">C++</option>
-                </select>
-              </label>
             </div>
 
             <div class="action-row">
               <button class="btn btn-primary" id="finderRun" type="button">
                 <svg class="icon" aria-hidden="true"><use href="#i-compass"></use></svg>
-                <span>Find free tools</span>
+                <span>Find skills</span>
               </button>
               <button class="btn btn-ghost" id="finderClear" type="button">
                 <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
@@ -1460,7 +1497,7 @@
 
       <div class="shortcuts-note">
         <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
-        <span>Exporting and importing happen in this browser only. A toolkit file holds exactly what you typed, minus the AI Helper and Free Tool Finder search fields.</span>
+        <span>Exporting and importing happen in this browser only. A toolkit file holds exactly what you typed, minus the AI Helper and NVIDIA Skill Finder search fields.</span>
       </div>
     </div>
   </div>
@@ -1488,7 +1525,7 @@
 
       <div class="shortcuts-note">
         <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
-        <span>History stays in this browser only and is never uploaded. The Free Tool Finder and AI Helper keep no history.</span>
+        <span>History stays in this browser only and is never uploaded. The NVIDIA Skill Finder and AI Helper keep no history.</span>
       </div>
 
       <span class="status" id="historyStatus" role="status" aria-live="polite"></span>
@@ -1552,6 +1589,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

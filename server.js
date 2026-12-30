@@ -1,9 +1,13 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
+
+// The Roger 2.0 Library, when it sits beside this toolbox (the project reaches it
+// as ../Roger): the NVIDIA skills shelf the NVIDIA Skill Finder reads first.
+const ROGER_LIBRARY = resolve(ROOT, '..', 'Roger', 'Roger 2.0', 'Roger', 'layers', '4-library');
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = '0.0.0.0';
 
@@ -83,6 +87,84 @@ function extractAssistantText(data) {
       .trim();
   }
   return '';
+}
+
+// GET /api/skills-library — the NVIDIA Agent Skills shelf standing in the Roger 2.0
+// Library: the shelf file and a check that each linked skill folder is really
+// there. Answers 404 with a reason when the Library is not beside this server,
+// so the page can say plainly that the shelf is not reachable (UNPROVEN).
+async function handleSkillsLibrary(request, response) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    sendJson(response, 405, { error: 'Use GET for /api/skills-library.' });
+    return;
+  }
+  const shelfPath = join(ROGER_LIBRARY, 'shelves', 'nvidia-agent-skills.json');
+  let shelf;
+  try {
+    shelf = JSON.parse(await readFile(shelfPath, 'utf8'));
+  } catch (error) {
+    sendJson(response, 404, {
+      error: 'The Roger Library shelf was not found beside this server.',
+      shelf: 'nvidia-agent-skills'
+    });
+    return;
+  }
+
+  const skills = [];
+  const missing = [];
+  for (const doc of Array.isArray(shelf.documents) ? shelf.documents : []) {
+    if (!doc || typeof doc.link !== 'string') continue;
+    const match = /^skills\/([^/]+)\/SKILL\.md$/.exec(doc.link);
+    if (!match) continue;
+    const slug = match[1];
+    try {
+      await stat(join(ROGER_LIBRARY, 'skills', slug, 'SKILL.md'));
+      skills.push(slug);
+    } catch (error) {
+      missing.push(slug);
+    }
+  }
+
+  sendJson(response, 200, {
+    shelf: shelf.title || 'NVIDIA Agent Skills',
+    note: shelf.note || '',
+    skills: skills,
+    missing: missing
+  });
+}
+
+// GET /api/skills-description?slug=<name> — the one-line description from the
+// skill's SKILL.md front matter, read from the Roger Library copy.
+async function handleSkillDescription(request, response, slug) {
+  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(slug)) {
+    sendJson(response, 400, { error: 'Bad skill name.' });
+    return;
+  }
+  let text;
+  try {
+    text = await readFile(join(ROGER_LIBRARY, 'skills', slug, 'SKILL.md'), 'utf8');
+  } catch (error) {
+    sendJson(response, 404, { error: 'That skill is not in the Roger Library.' });
+    return;
+  }
+  const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  let description = '';
+  if (head) {
+    const lines = head[1].split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const match = /^description:\s*(.*)$/.exec(lines[i]);
+      if (!match) continue;
+      let value = match[1].trim();
+      if (value === '>' || value === '>-' || value === '|' || value === '|-') {
+        const parts = [];
+        while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1])) parts.push(lines[++i].trim());
+        value = parts.join(' ');
+      }
+      description = value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
+      break;
+    }
+  }
+  sendJson(response, 200, { slug: slug, description: description.replace(/\s+/g, ' ').trim() });
 }
 
 async function handleAiRequest(request, response) {
@@ -229,6 +311,16 @@ const server = http.createServer(async (request, response) => {
       return;
     }
     await handleAiRequest(request, response);
+    return;
+  }
+
+  if (pathname === '/api/skills-library') {
+    await handleSkillsLibrary(request, response);
+    return;
+  }
+
+  if (pathname === '/api/skills-description') {
+    await handleSkillDescription(request, response, url.searchParams.get('slug') || '');
     return;
   }
 

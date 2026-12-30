@@ -386,6 +386,13 @@ input[type="datetime-local"] {
   min-width: 0;
 }
 
+.topbar-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
 .eyebrow {
   margin: 0;
   font-size: 11px;
@@ -421,6 +428,23 @@ input[type="datetime-local"] {
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+}
+
+.share-btn {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  margin-top: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+}
+
+.share-btn.is-copied {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .icon-sun {
@@ -2192,6 +2216,19 @@ select:focus-visible,
   min-width: 0;
 }
 
+/* JSON to YAML */
+
+.code-area.yaml-area {
+  height: clamp(300px, 46vh, 480px);
+  min-height: 240px;
+}
+
+.yaml-clear-btn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
 /* Number Base Converter */
 
 .base-segmented {
@@ -3913,10 +3950,23 @@ body.has-modal {
   white-space: nowrap;
 }
 
-.finder-badge-license {
+.finder-badge-license,
+.finder-badge-library {
   border-color: rgba(16, 185, 129, 0.35);
   background: var(--success-soft);
   color: var(--success);
+}
+
+.finder-badge-catalog {
+  border-color: rgba(79, 124, 255, 0.35);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.finder-badge-unproven {
+  border-color: rgba(245, 158, 11, 0.35);
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .finder-badge-warn {
@@ -4188,6 +4238,21 @@ body.has-modal {
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
+}
+
+/* Topbar controls on narrow screens: the search button collapses to its icon so the row fits. */
+
+@media (max-width: 780px) {
+  .palette-open {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .palette-open span,
+  .palette-open kbd {
+    display: none;
+  }
 }
 
 /* Export & import toolkit */
