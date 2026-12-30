@@ -234,6 +234,8 @@
     if (updateHash) {
       try { history.replaceState(null, '', '#' + tool); } catch (e) { location.hash = tool; }
     }
+
+    recentActivate(tool);
   }
 
   function initNavigation() {
@@ -4495,6 +4497,333 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Recent inputs
+   * ------------------------------------------------------------------ */
+
+  // Tools that keep no history: the finder and the AI helper send their input off the device.
+  var RECENT_EXCLUDED = { finder: true, ai: true };
+  var RECENT_LIMIT = 5;
+  var RECENT_MAX_LENGTH = 4000;
+  var RECENT_KEY = 'devtoolbox-history';
+  var recentEntries = {};
+  var recentCountEls = {};
+  var recentStorageOk = true;
+  var recentBound = false;
+
+  // The editable field history is kept for, per tool.
+  var RECENT_FIELDS = {
+    json: ['jsonInput'],
+    base64: ['b64Input'],
+    jwt: ['jwtInput'],
+    url: ['urlInput'],
+    hash: ['hashInput'],
+    diff: ['diffOld'],
+    regex: ['regexPattern'],
+    markdown: ['markdownInput'],
+    base: ['baseInput'],
+    lines: ['lineInput'],
+    chmod: ['chmodOctal'],
+    uuid: [],
+    timestamp: ['tsInput', 'dateInput'],
+    color: ['colorInput'],
+    cron: ['cronExpression']
+  };
+
+  function recentStorageGet() {
+    try {
+      return window.localStorage ? window.localStorage.getItem(RECENT_KEY) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function recentSanitize(data) {
+    var clean = {};
+    if (!data || typeof data !== 'object') return clean;
+    Object.keys(data).forEach(function (tool) {
+      if (RECENT_EXCLUDED[tool] || !Object.prototype.hasOwnProperty.call(RECENT_FIELDS, tool)) return;
+      var list = data[tool];
+      if (!Array.isArray(list)) return;
+      var values = list.filter(function (value) {
+        return typeof value === 'string' && value.length > 0 && value.length <= RECENT_MAX_LENGTH;
+      }).slice(0, RECENT_LIMIT);
+      if (values.length) clean[tool] = values;
+    });
+    return clean;
+  }
+
+  function recentLoad() {
+    recentStorageOk = true;
+    try {
+      if (!window.localStorage) throw new Error('no storage');
+      var raw = recentStorageGet();
+      recentEntries = raw ? recentSanitize(JSON.parse(raw)) : {};
+    } catch (e) {
+      recentEntries = {};
+      recentStorageOk = false;
+    }
+  }
+
+  function recentSave() {
+    if (!recentStorageOk) return false;
+    try {
+      window.localStorage.setItem(RECENT_KEY, JSON.stringify(recentEntries));
+      return true;
+    } catch (e) {
+      recentStorageOk = false;
+      return false;
+    }
+  }
+
+  function recentField(tool) {
+    var ids = RECENT_FIELDS[tool];
+    if (!ids) return null;
+    for (var i = 0; i < ids.length; i++) {
+      var field = $(ids[i]);
+      if (field) return field;
+    }
+    return null;
+  }
+
+  function recentSnippet(text) {
+    var flat = String(text).replace(/\s+/g, ' ').trim();
+    return flat.length > 90 ? flat.slice(0, 90) + '…' : flat;
+  }
+
+  function recentRenderBadge(tool) {
+    var badge = recentCountEls[tool];
+    if (!badge) return;
+    var count = (recentEntries[tool] || []).length;
+    badge.textContent = count ? 'Recent · ' + count : 'Clear history';
+    badge.disabled = count === 0;
+  }
+
+  function recentRecord(tool, value) {
+    if (RECENT_EXCLUDED[tool] || !recentEntries) return;
+    var text = typeof value === 'string' ? value : '';
+    if (!text || !text.trim()) return;
+    if (text.length > RECENT_MAX_LENGTH) return;
+    var list = recentEntries[tool] || [];
+    list = list.filter(function (item) { return item !== text; });
+    list.unshift(text);
+    recentEntries[tool] = list.slice(0, RECENT_LIMIT);
+    recentSave();
+    recentRenderBadge(tool);
+  }
+
+  function recentApply(tool, entry) {
+    var field = recentField(tool);
+    if (!field) return;
+    showTool(tool, true);
+    field.value = entry;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    if (field.focus) field.focus();
+    var root = $('panel-' + tool);
+    var status = root && root.querySelector('.status[role="status"]');
+    if (status) setStatus(status, 'Loaded a recent input.', 'ok');
+  }
+
+  function recentBurst(tool) {
+    var field = recentField(tool);
+    if (!field) return;
+    var value = field.value;
+    if (value === field.dataset.recentLast) return;
+    field.dataset.recentLast = value;
+    recentRecord(tool, value);
+  }
+
+  function recentBind(tool) {
+    var field = recentField(tool);
+    if (!field) return;
+    if (field.dataset.recentBound) return;
+    field.dataset.recentBound = '1';
+
+    var timer = null;
+    field.addEventListener('input', function () {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(function () { recentBurst(tool); }, 900);
+    });
+    field.addEventListener('blur', function () {
+      window.clearTimeout(timer);
+      recentBurst(tool);
+    });
+    field.addEventListener('change', function () {
+      window.clearTimeout(timer);
+      recentBurst(tool);
+    });
+  }
+
+  function recentActivate(tool) {
+    if (!RECENT_FIELDS[tool]) return;
+
+    if (!recentBound) {
+      recentLoad();
+      recentBind(tool);
+      Object.keys(RECENT_FIELDS).forEach(function (id) {
+        if (id !== tool) recentBind(id);
+      });
+      recentBound = true;
+    } else {
+      recentBind(tool);
+    }
+
+    var field = recentField(tool);
+    if (field) field.dataset.recentLast = field.value;
+  }
+
+  function recentModalEntries() {
+    var groups = [];
+    Object.keys(RECENT_FIELDS).forEach(function (tool) {
+      var list = recentEntries[tool] || [];
+      if (list.length) groups.push({ tool: tool, list: list });
+    });
+    return groups;
+  }
+
+  function recentRenderModal() {
+    var list = $('historyList');
+    if (!list) return;
+    list.textContent = '';
+    if (!recentStorageOk) {
+      var note = document.createElement('p');
+      note.className = 'history-empty';
+      note.textContent = 'This browser is not keeping history right now, so recent inputs cannot be saved here.';
+      list.appendChild(note);
+      return;
+    }
+    var groups = recentModalEntries();
+    if (!groups.length) {
+      var empty = document.createElement('p');
+      empty.className = 'history-empty';
+      empty.textContent = 'No recent inputs yet. Use a tool and its last few inputs will appear here.';
+      list.appendChild(empty);
+      return;
+    }
+    groups.forEach(function (group) {
+      var section = document.createElement('section');
+      section.className = 'history-group';
+      var title = document.createElement('span');
+      title.className = 'history-group-title';
+      title.textContent = TOOLS[group.tool].title;
+      section.appendChild(title);
+      var items = document.createElement('div');
+      items.className = 'history-group-items';
+      group.list.forEach(function (entry) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'history-entry';
+        var text = document.createElement('span');
+        text.className = 'history-entry-text';
+        text.textContent = recentSnippet(entry);
+        button.appendChild(text);
+        button.setAttribute('aria-label', 'Load a recent ' + TOOLS[group.tool].title + ' input');
+        button.addEventListener('click', function () {
+          recentApply(group.tool, entry);
+          closeHistory(true);
+        });
+        items.appendChild(button);
+      });
+      section.appendChild(items);
+      list.appendChild(section);
+    });
+  }
+
+  var historyModal = $('historyModal');
+  var historyOpen = $('historyOpen');
+  var historyClose = $('historyClose');
+  var historyClear = $('historyClear');
+  var historyStatus = $('historyStatus');
+  var historyDialog = historyModal ? historyModal.querySelector('.shortcuts-modal') : null;
+  var historyLastFocus = null;
+
+  function openHistory() {
+    historyLastFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
+    historyModal.hidden = false;
+    document.body.classList.add('has-modal');
+    setStatus(historyStatus, '');
+    recentRenderModal();
+    historyDialog.focus();
+  }
+
+  function closeHistory(restoreFocus) {
+    if (!historyModal || historyModal.hidden) return;
+    historyModal.hidden = true;
+    document.body.classList.remove('has-modal');
+    var target = restoreFocus && historyLastFocus && document.contains(historyLastFocus)
+      ? historyLastFocus
+      : historyOpen;
+    historyLastFocus = null;
+    if (target && target.focus) target.focus();
+  }
+
+  function recentClearAll() {
+    recentEntries = {};
+    recentSave();
+    Object.keys(recentCountEls).forEach(recentRenderBadge);
+    recentRenderModal();
+    setStatus(historyStatus, recentStorageOk ? 'History cleared.' : 'History cleared for this visit only — storage is unavailable.', 'ok');
+  }
+
+  function addRecentControls() {
+    panels.forEach(function (panel) {
+      var tool = panel.getAttribute('data-panel');
+      if (!RECENT_FIELDS[tool]) return;
+      var badge = document.createElement('button');
+      badge.type = 'button';
+      badge.className = 'chip-btn recent-badge';
+      badge.setAttribute('data-recent-badge', tool);
+      badge.setAttribute('aria-label', 'Show recent inputs for this tool');
+      badge.disabled = true;
+      badge.addEventListener('click', openHistory);
+      recentCountEls[tool] = badge;
+
+      var target = panel.querySelector('.pane-head') || panel.querySelector('.toolbar') || panel;
+      if (target.classList && target.classList.contains('pane-head')) {
+        target.appendChild(badge);
+      } else if (target.classList && target.classList.contains('toolbar')) {
+        target.appendChild(badge);
+      } else {
+        target.insertBefore(badge, target.firstChild);
+      }
+    });
+  }
+
+  function initRecent() {
+    addRecentControls();
+    recentLoad();
+    Object.keys(recentCountEls).forEach(recentRenderBadge);
+
+    if (!historyModal || !historyOpen) return;
+    historyOpen.addEventListener('click', openHistory);
+    historyClose.addEventListener('click', function () { closeHistory(true); });
+    historyClear.addEventListener('click', recentClearAll);
+    historyModal.addEventListener('mousedown', function (event) {
+      if (event.target === historyModal) closeHistory(true);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (historyModal.hidden) return;
+      if (event.key === 'Escape' || event.key === 'Esc') {
+        event.preventDefault();
+        closeHistory(true);
+      } else if (event.key === 'Tab') {
+        var focusable = $$('button, [href], [tabindex]:not([tabindex="-1"])', historyDialog).filter(function (el) {
+          return !el.disabled && el.offsetParent !== null;
+        });
+        if (!focusable.length) return;
+        var first = focusable[0];
+        var last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
    * Shared textarea behavior + boot
    * ------------------------------------------------------------------ */
 
@@ -4582,6 +4911,7 @@
 
   initTheme();
   initNavigation();
+  initRecent();
   initShortcuts();
   initJson();
   initBase64();

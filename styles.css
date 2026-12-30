@@ -3158,6 +3158,81 @@ body.has-modal {
   color: var(--accent);
 }
 
+/* Recent inputs */
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.history-group-title {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.history-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.history-entry {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.history-entry:hover,
+.history-entry:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
+
+.history-entry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.history-entry-text {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.history-empty {
+  margin: 0 0 14px;
+  padding: 14px 15px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#historyStatus {
+  display: block;
+  min-height: 19px;
+  margin-top: 10px;
+}
+
 @keyframes shortcut-fade {
   from { opacity: 0; }
   to { opacity: 1; }
