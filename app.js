@@ -151,6 +151,10 @@
       title: 'URL Encoder & Decoder',
       description: 'Encode or decode a single URL component or a full URL locally, with UTF-8 support.'
     },
+    hash: {
+      title: 'Hash Generator',
+      description: 'Compute SHA-1, SHA-256, SHA-384, and SHA-512 digests locally in your browser.'
+    },
     uuid: {
       title: 'UUID Generator',
       description: 'Generate random version 4 UUIDs in batches, ready to copy.'
@@ -1051,6 +1055,101 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Hash Generator
+   * ------------------------------------------------------------------ */
+
+  var hashInput = $('hashInput');
+  var hashInputMeta = $('hashInputMeta');
+  var hashStatus = $('hashStatus');
+  var hashRunId = 0;
+
+  var HASH_ALGORITHMS = [
+    { name: 'SHA-1', toggle: $('hashSha1Toggle'), row: $('hashRowSha1'), output: $('hashSha1') },
+    { name: 'SHA-256', toggle: $('hashSha256Toggle'), row: $('hashRowSha256'), output: $('hashSha256') },
+    { name: 'SHA-384', toggle: $('hashSha384Toggle'), row: $('hashRowSha384'), output: $('hashSha384') },
+    { name: 'SHA-512', toggle: $('hashSha512Toggle'), row: $('hashRowSha512'), output: $('hashSha512') }
+  ];
+
+  function selectedHashAlgorithms() {
+    return HASH_ALGORITHMS.filter(function (entry) { return entry.toggle.checked; });
+  }
+
+  function setHashDigest(entry, value) {
+    entry.output.textContent = value;
+    entry.output.classList.toggle('is-empty', value === '—');
+  }
+
+  function bytesToHex(bytes) {
+    var hex = '';
+    for (var i = 0; i < bytes.length; i += 1) hex += pad(bytes[i].toString(16), 2);
+    return hex;
+  }
+
+  function computeHashes() {
+    var text = hashInput.value;
+    var requestId = (hashRunId += 1);
+    var selected = selectedHashAlgorithms();
+
+    HASH_ALGORITHMS.forEach(function (entry) {
+      entry.row.hidden = !entry.toggle.checked;
+    });
+    hashInputMeta.textContent = formatCount(countChars(text), 'character');
+
+    if (selected.length === 0) {
+      setStatus(hashStatus, 'Select at least one algorithm to see its digest.');
+      return;
+    }
+
+    if (text === '') {
+      selected.forEach(function (entry) { setHashDigest(entry, '—'); });
+      setStatus(hashStatus, 'Type or paste text to hash.');
+      return;
+    }
+
+    var subtle = window.crypto && window.crypto.subtle;
+    if (!subtle || typeof subtle.digest !== 'function') {
+      selected.forEach(function (entry) { setHashDigest(entry, '—'); });
+      setStatus(hashStatus, 'Web Crypto isn’t available in this browser, so digests can’t be computed.', 'error');
+      return;
+    }
+
+    var data = new TextEncoder().encode(text);
+
+    Promise.all(selected.map(function (entry) {
+      return subtle.digest(entry.name, data).then(function (buffer) {
+        return { entry: entry, hex: bytesToHex(new Uint8Array(buffer)) };
+      });
+    })).then(function (results) {
+      if (requestId !== hashRunId) return;
+      results.forEach(function (result) {
+        setHashDigest(result.entry, result.hex);
+      });
+      setStatus(
+        hashStatus,
+        'Computed ' + formatCount(results.length, 'digest') + ' locally · ' +
+          formatCount(countChars(text), 'character') + ' · ' + formatCount(data.length, 'byte') + ' of UTF-8 text.',
+        'ok'
+      );
+    }).catch(function (error) {
+      if (requestId !== hashRunId) return;
+      selected.forEach(function (entry) { setHashDigest(entry, '—'); });
+      setStatus(
+        hashStatus,
+        'Couldn’t compute the digest' + (error && error.message ? ': ' + error.message : '.'),
+        'error'
+      );
+    });
+  }
+
+  function initHash() {
+    hashInput.addEventListener('input', computeHashes);
+    HASH_ALGORITHMS.forEach(function (entry) {
+      entry.toggle.addEventListener('change', computeHashes);
+    });
+    computeHashes();
+  }
+
+  /* ------------------------------------------------------------------ *
    * UUID Generator
    * ------------------------------------------------------------------ */
 
@@ -1575,6 +1674,7 @@
   initBase64();
   initJwt();
   initUrl();
+  initHash();
   initUuid();
   initTimestamp();
   initColor();

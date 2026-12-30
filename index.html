@@ -38,6 +38,7 @@
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
       <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 8.5-8.5"/><path d="m16 7 3 3"/><path d="m13.5 9.5 2 2"/></symbol>
       <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.9 5.02"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07l1.22-1.21"/></symbol>
+      <symbol id="i-fingerprint" viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></symbol>
       <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
       <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.2h.01"/></symbol>
     </defs>
@@ -72,6 +73,10 @@
         <a class="nav-item" href="#url" data-tool="url">
           <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
           <span>URL Encoder</span>
+        </a>
+        <a class="nav-item" href="#hash" data-tool="hash">
+          <svg class="icon" aria-hidden="true"><use href="#i-fingerprint"></use></svg>
+          <span>Hash Generator</span>
         </a>
         <a class="nav-item" href="#uuid" data-tool="uuid">
           <svg class="icon" aria-hidden="true"><use href="#i-hash"></use></svg>
@@ -365,6 +370,101 @@
             <div class="status-row">
               <span class="status" id="urlStatus" role="status" aria-live="polite">Ready when you are.</span>
             </div>
+          </div>
+        </section>
+
+        <!-- Hash Generator -->
+        <section class="tool-panel" id="panel-hash" data-panel="hash" aria-label="Hash Generator" hidden>
+          <div class="card">
+            <div class="hash-controls" role="group" aria-labelledby="hashAlgorithmsLabel">
+              <span class="field-label" id="hashAlgorithmsLabel">Algorithms</span>
+              <div class="hash-algos">
+                <label class="check-field" for="hashSha1Toggle">
+                  <input id="hashSha1Toggle" type="checkbox" value="SHA-1" data-hash-algorithm checked>
+                  <span>SHA-1</span>
+                </label>
+                <label class="check-field" for="hashSha256Toggle">
+                  <input id="hashSha256Toggle" type="checkbox" value="SHA-256" data-hash-algorithm checked>
+                  <span>SHA-256</span>
+                </label>
+                <label class="check-field" for="hashSha384Toggle">
+                  <input id="hashSha384Toggle" type="checkbox" value="SHA-384" data-hash-algorithm checked>
+                  <span>SHA-384</span>
+                </label>
+                <label class="check-field" for="hashSha512Toggle">
+                  <input id="hashSha512Toggle" type="checkbox" value="SHA-512" data-hash-algorithm checked>
+                  <span>SHA-512</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="editor-pane">
+              <div class="pane-head">
+                <label for="hashInput">Text to hash</label>
+                <span class="pane-meta" id="hashInputMeta">0 characters</span>
+              </div>
+              <textarea id="hashInput" class="code-area hash-input-area" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Type or paste text to hash…" aria-describedby="hashStatus"></textarea>
+            </div>
+
+            <div class="hash-output-head">
+              <span class="field-label">Digests</span>
+              <span class="pane-meta">Lowercase hex · updates as you type</span>
+            </div>
+
+            <div class="hash-results" id="hashResults" role="group" aria-label="Hash digests">
+              <div class="hash-result-row" id="hashRowSha1">
+                <div class="hash-result-head">
+                  <span class="hash-algo">SHA-1</span>
+                  <button class="chip-btn" type="button" data-copy-target="hashSha1" aria-label="Copy SHA-1 digest">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code class="hash-value is-empty" id="hashSha1">—</code>
+              </div>
+
+              <div class="hash-result-row" id="hashRowSha256">
+                <div class="hash-result-head">
+                  <span class="hash-algo">SHA-256</span>
+                  <button class="chip-btn" type="button" data-copy-target="hashSha256" aria-label="Copy SHA-256 digest">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code class="hash-value is-empty" id="hashSha256">—</code>
+              </div>
+
+              <div class="hash-result-row" id="hashRowSha384">
+                <div class="hash-result-head">
+                  <span class="hash-algo">SHA-384</span>
+                  <button class="chip-btn" type="button" data-copy-target="hashSha384" aria-label="Copy SHA-384 digest">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code class="hash-value is-empty" id="hashSha384">—</code>
+              </div>
+
+              <div class="hash-result-row" id="hashRowSha512">
+                <div class="hash-result-head">
+                  <span class="hash-algo">SHA-512</span>
+                  <button class="chip-btn" type="button" data-copy-target="hashSha512" aria-label="Copy SHA-512 digest">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code class="hash-value is-empty" id="hashSha512">—</code>
+              </div>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="hashStatus" role="status" aria-live="polite">Type or paste text to hash.</span>
+            </div>
+
+            <p class="hash-local-note">
+              <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+              <span><strong>Local only.</strong> Digests are computed in your browser with the Web Crypto API. Your text is never uploaded.</span>
+            </p>
           </div>
         </section>
 
