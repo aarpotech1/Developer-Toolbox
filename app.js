@@ -4511,8 +4511,78 @@
     });
   });
 
+  /* ------------------------------------------------------------------ *
+   * Keyboard shortcuts cheatsheet
+   * ------------------------------------------------------------------ */
+
+  var shortcutsModal = $('shortcutsModal');
+  var shortcutsOpen = $('shortcutsOpen');
+  var shortcutsClose = $('shortcutsClose');
+  var shortcutsDialog = shortcutsModal.querySelector('.shortcuts-modal');
+  var shortcutsLastFocus = null;
+
+  function openShortcuts() {
+    shortcutsLastFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
+    shortcutsModal.hidden = false;
+    document.body.classList.add('has-modal');
+    shortcutsDialog.focus();
+  }
+
+  function closeShortcuts(restoreFocus) {
+    if (shortcutsModal.hidden) return;
+    shortcutsModal.hidden = true;
+    document.body.classList.remove('has-modal');
+    var target = restoreFocus && shortcutsLastFocus && document.contains(shortcutsLastFocus)
+      ? shortcutsLastFocus
+      : shortcutsOpen;
+    shortcutsLastFocus = null;
+    if (target && target.focus) target.focus();
+  }
+
+  function trapShortcutsTab(event) {
+    if (shortcutsModal.hidden || event.key !== 'Tab') return;
+    var focusable = $$('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', shortcutsDialog)
+      .filter(function (element) { return !element.disabled && element.offsetParent !== null; });
+    if (focusable.length === 0) {
+      event.preventDefault();
+      shortcutsDialog.focus();
+      return;
+    }
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === shortcutsDialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function initShortcuts() {
+    if (!shortcutsOpen || !shortcutsModal) return;
+
+    shortcutsOpen.addEventListener('click', openShortcuts);
+    shortcutsClose.addEventListener('click', function () { closeShortcuts(true); });
+
+    shortcutsModal.addEventListener('mousedown', function (event) {
+      if (event.target === shortcutsModal) closeShortcuts(true);
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (shortcutsModal.hidden) return;
+      if (event.key === 'Escape' || event.key === 'Esc') {
+        event.preventDefault();
+        closeShortcuts(true);
+      } else if (event.key === 'Tab') {
+        trapShortcutsTab(event);
+      }
+    });
+  }
+
   initTheme();
   initNavigation();
+  initShortcuts();
   initJson();
   initBase64();
   initJwt();
