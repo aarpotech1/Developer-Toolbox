@@ -1800,6 +1800,214 @@ select:focus-visible,
   line-height: 1.5;
 }
 
+/* Chmod Calculator */
+
+.chmod-matrix {
+  display: grid;
+  grid-template-columns: 86px repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  max-width: 520px;
+}
+
+.chmod-col-head {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.chmod-row-label {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.chmod-toggle {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+}
+
+.chmod-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chmod-toggle-face {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--muted);
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+  user-select: none;
+}
+
+.chmod-toggle-mark {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.chmod-toggle-tick {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.chmod-toggle:hover .chmod-toggle-face {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.chmod-toggle input:checked + .chmod-toggle-face {
+  border-color: rgba(79, 124, 255, 0.58);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.chmod-toggle input:checked + .chmod-toggle-face .chmod-toggle-tick {
+  opacity: 1;
+}
+
+.chmod-toggle input:focus-visible + .chmod-toggle-face {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chmod-specials {
+  max-width: 760px;
+  margin-top: 18px;
+}
+
+.chmod-specials > .field-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.chmod-special-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 18px;
+}
+
+.chmod-special-list .check-field {
+  height: 36px;
+}
+
+.chmod-special-list code {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.chmod-special-hint {
+  margin-top: 4px;
+}
+
+.chmod-octal-field {
+  max-width: 360px;
+  margin-top: 18px;
+}
+
+.chmod-octal-field > .field-label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.chmod-octal-input {
+  width: 100%;
+  height: 46px;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+
+.chmod-octal-input.is-invalid {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
+.chmod-octal-hint {
+  margin-top: 8px;
+}
+
+.chmod-status {
+  display: block;
+  margin-top: 8px;
+}
+
+.chmod-status:empty {
+  display: none;
+}
+
+.chmod-readouts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.chmod-readout {
+  min-width: 0;
+  padding: 12px 14px 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.chmod-readout-command {
+  grid-column: 1 / -1;
+}
+
+.chmod-command-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chmod-readout-value {
+  display: block;
+  margin-top: 6px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.chmod-command-value {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
 /* Line Sorter & Deduplicator */
 
 .line-controls {
@@ -2960,6 +3168,35 @@ select:focus-visible,
 }
 
 @media (max-width: 560px) {
+  .chmod-matrix {
+    grid-template-columns: 70px repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .chmod-col-head {
+    font-size: 10px;
+  }
+
+  .chmod-row-label {
+    font-size: 12px;
+  }
+
+  .chmod-toggle-face {
+    height: 42px;
+  }
+
+  .chmod-readouts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chmod-readout-command {
+    grid-column: auto;
+  }
+
+  .chmod-octal-input {
+    font-size: 18px;
+  }
+
   .line-clear-btn {
     margin-left: 0;
   }

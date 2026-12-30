@@ -175,6 +175,10 @@
       title: 'Line Sorter & Deduplicator',
       description: 'Sort, deduplicate, trim, filter, and reverse lines of text live in your browser.'
     },
+    chmod: {
+      title: 'Chmod Calculator',
+      description: 'Toggle Unix permission bits or type an octal value to see the symbolic form and a chmod command.'
+    },
     uuid: {
       title: 'UUID Generator',
       description: 'Generate random version 4 UUIDs in batches, ready to copy.'
@@ -2807,6 +2811,168 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Chmod Calculator
+   * ------------------------------------------------------------------ */
+
+  var chmodOctal = $('chmodOctal');
+  var chmodOctalValue = $('chmodOctalValue');
+  var chmodSymbolic = $('chmodSymbolic');
+  var chmodCommand = $('chmodCommand');
+  var chmodStatus = $('chmodStatus');
+  var chmodBitInputs = $$('[data-chmod-bit]');
+  var chmodSpecialInputs = $$('[data-chmod-special]');
+
+  var CHMOD_BIT_VALUES = {
+    ownerRead: 256,
+    ownerWrite: 128,
+    ownerExecute: 64,
+    groupRead: 32,
+    groupWrite: 16,
+    groupExecute: 8,
+    othersRead: 4,
+    othersWrite: 2,
+    othersExecute: 1
+  };
+  var CHMOD_SPECIAL_VALUES = {
+    setuid: 2048,
+    setgid: 1024,
+    sticky: 512
+  };
+
+  function chmodValueFromControls() {
+    var value = 0;
+    chmodBitInputs.forEach(function (input) {
+      if (input.checked) value |= CHMOD_BIT_VALUES[input.getAttribute('data-chmod-bit')] || 0;
+    });
+    chmodSpecialInputs.forEach(function (input) {
+      if (input.checked) value |= CHMOD_SPECIAL_VALUES[input.getAttribute('data-chmod-special')] || 0;
+    });
+    return value;
+  }
+
+  function applyChmodValueToControls(value) {
+    chmodBitInputs.forEach(function (input) {
+      var mask = CHMOD_BIT_VALUES[input.getAttribute('data-chmod-bit')] || 0;
+      input.checked = (value & mask) !== 0;
+    });
+    chmodSpecialInputs.forEach(function (input) {
+      var mask = CHMOD_SPECIAL_VALUES[input.getAttribute('data-chmod-special')] || 0;
+      input.checked = (value & mask) !== 0;
+    });
+  }
+
+  function chmodParts(value) {
+    return {
+      special: (value >> 9) & 7,
+      owner: (value >> 6) & 7,
+      group: (value >> 3) & 7,
+      others: value & 7
+    };
+  }
+
+  function formatChmodOctal(value) {
+    var parts = chmodParts(value);
+    var basic = parts.owner.toString(8) + parts.group.toString(8) + parts.others.toString(8);
+    return parts.special ? parts.special.toString(8) + basic : basic;
+  }
+
+  function chmodTriad(read, write, execute, special) {
+    var triad = (read ? 'r' : '-') + (write ? 'w' : '-');
+    if (special === 's') triad += execute ? 's' : 'S';
+    else if (special === 't') triad += execute ? 't' : 'T';
+    else triad += execute ? 'x' : '-';
+    return triad;
+  }
+
+  function formatChmodSymbolic(value) {
+    var parts = chmodParts(value);
+    var owner = chmodTriad(
+      !!(parts.owner & 4),
+      !!(parts.owner & 2),
+      !!(parts.owner & 1),
+      (parts.special & 4) ? 's' : ''
+    );
+    var group = chmodTriad(
+      !!(parts.group & 4),
+      !!(parts.group & 2),
+      !!(parts.group & 1),
+      (parts.special & 2) ? 's' : ''
+    );
+    var others = chmodTriad(
+      !!(parts.others & 4),
+      !!(parts.others & 2),
+      !!(parts.others & 1),
+      (parts.special & 1) ? 't' : ''
+    );
+    return owner + group + others;
+  }
+
+  function updateChmodReadouts(value) {
+    var octal = formatChmodOctal(value);
+    chmodOctalValue.textContent = octal;
+    chmodSymbolic.textContent = formatChmodSymbolic(value);
+    chmodCommand.textContent = 'chmod ' + octal + ' path/to/file';
+  }
+
+  function setChmodOctalMessage(message, isError) {
+    chmodOctal.classList.toggle('is-invalid', !!isError);
+    if (isError) {
+      setStatus(chmodStatus, message, 'error');
+    } else {
+      setStatus(chmodStatus, message || '');
+    }
+  }
+
+  function parseChmodOctalText(raw) {
+    var text = raw.trim();
+    if (text === '') return { empty: true };
+    if (text.length > 4) {
+      return { error: 'Octal permissions use at most four digits, such as 755 or 4755.' };
+    }
+    for (var i = 0; i < text.length; i += 1) {
+      var ch = text.charAt(i);
+      if (/\s/.test(ch)) {
+        return { error: 'Spaces aren’t allowed in an octal value.' };
+      }
+      if (ch < '0' || ch > '7') {
+        return { error: '“' + ch + '” isn’t a valid octal digit. Use only 0–7.' };
+      }
+    }
+    return { value: parseInt(text, 8) };
+  }
+
+  function onChmodControlChange() {
+    var value = chmodValueFromControls();
+    chmodOctal.value = formatChmodOctal(value);
+    setChmodOctalMessage('');
+    updateChmodReadouts(value);
+  }
+
+  function onChmodOctalInput() {
+    var parsed = parseChmodOctalText(chmodOctal.value);
+    if (parsed.empty) {
+      setChmodOctalMessage('Enter an octal value such as 755.');
+      return;
+    }
+    if (parsed.error) {
+      setChmodOctalMessage(parsed.error, true);
+      return;
+    }
+
+    setChmodOctalMessage('');
+    applyChmodValueToControls(parsed.value);
+    updateChmodReadouts(parsed.value);
+  }
+
+  function initChmod() {
+    chmodBitInputs.concat(chmodSpecialInputs).forEach(function (input) {
+      input.addEventListener('change', onChmodControlChange);
+    });
+    chmodOctal.addEventListener('input', onChmodOctalInput);
+    onChmodControlChange();
+  }
+
+  /* ------------------------------------------------------------------ *
    * UUID Generator
    * ------------------------------------------------------------------ */
 
@@ -4213,6 +4379,7 @@
   initMarkdown();
   initBase();
   initLines();
+  initChmod();
   initUuid();
   initTimestamp();
   initColor();
