@@ -675,7 +675,7 @@
         <section class="tool-panel" id="panel-markdown" data-panel="markdown" aria-label="Markdown Previewer" hidden>
           <div class="card">
             <div class="markdown-toolbar">
-              <p class="hint markdown-hint" id="markdownHint">Live preview · raw HTML in your Markdown is escaped and shown as text, never executed.</p>
+              <p class="hint markdown-hint" id="markdownHint">Live preview · raw HTML is escaped as text. Wrap text in <code>~~double tildes~~</code> for strikethrough.</p>
               <button class="chip-btn markdown-copy-btn" id="markdownCopy" type="button" data-copy-target="markdownHtml" aria-label="Copy rendered HTML" title="Nothing to copy yet" disabled>
                 <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
                 <span>Copy HTML</span>
@@ -700,7 +700,7 @@
                   <div class="markdown-empty" id="markdownEmpty">
                     <span class="markdown-empty-icon" aria-hidden="true"><svg class="icon"><use href="#i-markdown"></use></svg></span>
                     <strong>Nothing to preview yet</strong>
-                    <span>Type or paste Markdown on the left. Headings, emphasis, links, lists, task lists, quotes, tables, inline code, and fenced code blocks will render here.</span>
+                    <span>Type or paste Markdown on the left. Headings, emphasis, ~~strikethrough~~, links, lists, task lists, quotes, tables, inline code, and fenced code blocks will render here.</span>
                   </div>
                   <div class="markdown-body" id="markdownBody" hidden></div>
                 </div>

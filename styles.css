@@ -2415,6 +2415,12 @@ select:focus-visible,
   font-style: italic;
 }
 
+.markdown-body del {
+  text-decoration: line-through;
+  text-decoration-thickness: 0.08em;
+  color: var(--muted);
+}
+
 .markdown-body code {
   padding: 0.14em 0.4em;
   border: 1px solid var(--border);

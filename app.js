@@ -2050,6 +2050,7 @@
     text = text.replace(/(^|[^\w])___([\s\S]+?)___(?!\w)/g, '$1<strong><em>$2</em></strong>');
     text = text.replace(/\*\*([\s\S]+?)\*\*(?!\*)/g, '<strong>$1</strong>');
     text = text.replace(/(^|[^\w])__([\s\S]+?)__(?!\w)/g, '$1<strong>$2</strong>');
+    text = text.replace(/~~([\s\S]+?)~~/g, '<del>$1</del>');
     text = text.replace(/\*([^*]+?)\*/g, '<em>$1</em>');
     text = text.replace(/(^|[^\w])_([^_]+?)_(?!\w)/g, '$1<em>$2</em>');
     return text;
