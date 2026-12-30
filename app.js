@@ -155,6 +155,10 @@
       title: 'Hash Generator',
       description: 'Compute SHA-1, SHA-256, SHA-384, and SHA-512 digests locally in your browser.'
     },
+    diff: {
+      title: 'Diff Checker',
+      description: 'Compare two blocks of text line by line, with added and removed lines highlighted.'
+    },
     uuid: {
       title: 'UUID Generator',
       description: 'Generate random version 4 UUIDs in batches, ready to copy.'
@@ -1150,6 +1154,382 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Diff Checker
+   * ------------------------------------------------------------------ */
+
+  var diffOld = $('diffOld');
+  var diffNew = $('diffNew');
+  var diffOldMeta = $('diffOldMeta');
+  var diffNewMeta = $('diffNewMeta');
+  var diffAddedCount = $('diffAddedCount');
+  var diffAddedLabel = $('diffAddedLabel');
+  var diffRemovedCount = $('diffRemovedCount');
+  var diffRemovedLabel = $('diffRemovedLabel');
+  var diffCopy = $('diffCopy');
+  var diffUnified = $('diffUnified');
+  var diffEmpty = $('diffEmpty');
+  var diffEmptyIcon = $('diffEmptyIcon');
+  var diffEmptyTitle = $('diffEmptyTitle');
+  var diffEmptyText = $('diffEmptyText');
+  var diffLines = $('diffLines');
+  var diffMore = $('diffMore');
+  var diffStatus = $('diffStatus');
+
+  var DIFF_RENDER_LIMIT = 2500;
+  var DIFF_LCS_LIMIT = 4000000;
+
+  function splitDiffLines(text) {
+    var normalized = text.replace(/\r\n?/g, '\n');
+    if (normalized === '') return [];
+    return normalized.split('\n');
+  }
+
+  function lcsDiffMiddle(oldLines, newLines) {
+    var oldCount = oldLines.length;
+    var newCount = newLines.length;
+    var width = newCount + 1;
+    var table = new Uint32Array((oldCount + 1) * width);
+    var i;
+    var j;
+
+    for (i = oldCount - 1; i >= 0; i -= 1) {
+      var row = i * width;
+      var nextRow = row + width;
+      for (j = newCount - 1; j >= 0; j -= 1) {
+        if (oldLines[i] === newLines[j]) {
+          table[row + j] = table[nextRow + j + 1] + 1;
+        } else {
+          var down = table[nextRow + j];
+          var right = table[row + j + 1];
+          table[row + j] = down >= right ? down : right;
+        }
+      }
+    }
+
+    var ops = [];
+    var x = 0;
+    var y = 0;
+
+    while (x < oldCount && y < newCount) {
+      if (oldLines[x] === newLines[y]) {
+        ops.push({ type: 'equal', text: oldLines[x], oldIndex: x, newIndex: y });
+        x += 1;
+        y += 1;
+      } else if (table[(x + 1) * width + y] >= table[x * width + y + 1]) {
+        ops.push({ type: 'remove', text: oldLines[x], oldIndex: x, newIndex: null });
+        x += 1;
+      } else {
+        ops.push({ type: 'add', text: newLines[y], oldIndex: null, newIndex: y });
+        y += 1;
+      }
+    }
+
+    while (x < oldCount) {
+      ops.push({ type: 'remove', text: oldLines[x], oldIndex: x, newIndex: null });
+      x += 1;
+    }
+    while (y < newCount) {
+      ops.push({ type: 'add', text: newLines[y], oldIndex: null, newIndex: y });
+      y += 1;
+    }
+
+    return ops;
+  }
+
+  function positionalDiff(oldLines, newLines) {
+    var ops = [];
+    var shared = Math.min(oldLines.length, newLines.length);
+    var i;
+
+    for (i = 0; i < shared; i += 1) {
+      if (oldLines[i] === newLines[i]) {
+        ops.push({ type: 'equal', text: oldLines[i], oldIndex: i, newIndex: i });
+      } else {
+        ops.push({ type: 'remove', text: oldLines[i], oldIndex: i, newIndex: null });
+        ops.push({ type: 'add', text: newLines[i], oldIndex: null, newIndex: i });
+      }
+    }
+    for (i = shared; i < oldLines.length; i += 1) {
+      ops.push({ type: 'remove', text: oldLines[i], oldIndex: i, newIndex: null });
+    }
+    for (i = shared; i < newLines.length; i += 1) {
+      ops.push({ type: 'add', text: newLines[i], oldIndex: null, newIndex: i });
+    }
+
+    return ops;
+  }
+
+  function computeLineDiff(oldLines, newLines) {
+    var oldCount = oldLines.length;
+    var newCount = newLines.length;
+    if (oldCount === 0 && newCount === 0) return [];
+
+    var ops = [];
+    var prefix = 0;
+    while (prefix < oldCount && prefix < newCount && oldLines[prefix] === newLines[prefix]) {
+      ops.push({ type: 'equal', text: oldLines[prefix], oldIndex: prefix, newIndex: prefix });
+      prefix += 1;
+    }
+
+    var suffix = 0;
+    while (
+      prefix + suffix < oldCount &&
+      prefix + suffix < newCount &&
+      oldLines[oldCount - 1 - suffix] === newLines[newCount - 1 - suffix]
+    ) {
+      suffix += 1;
+    }
+
+    var oldMiddle = oldLines.slice(prefix, oldCount - suffix);
+    var newMiddle = newLines.slice(prefix, newCount - suffix);
+    var middleOps;
+
+    if (oldMiddle.length === 0) {
+      middleOps = newMiddle.map(function (line, index) {
+        return { type: 'add', text: line, oldIndex: null, newIndex: index };
+      });
+    } else if (newMiddle.length === 0) {
+      middleOps = oldMiddle.map(function (line, index) {
+        return { type: 'remove', text: line, oldIndex: index, newIndex: null };
+      });
+    } else if (oldMiddle.length * newMiddle.length > DIFF_LCS_LIMIT) {
+      middleOps = positionalDiff(oldMiddle, newMiddle);
+    } else {
+      middleOps = lcsDiffMiddle(oldMiddle, newMiddle);
+    }
+
+    middleOps.forEach(function (op) {
+      ops.push({
+        type: op.type,
+        text: op.text,
+        oldIndex: op.oldIndex === null ? null : prefix + op.oldIndex,
+        newIndex: op.newIndex === null ? null : prefix + op.newIndex
+      });
+    });
+
+    for (var s = 0; s < suffix; s += 1) {
+      var oldIndex = oldCount - suffix + s;
+      var newIndex = newCount - suffix + s;
+      ops.push({ type: 'equal', text: oldLines[oldIndex], oldIndex: oldIndex, newIndex: newIndex });
+    }
+
+    return ops;
+  }
+
+  function formatUnifiedRange(start, count) {
+    return count === 1 ? String(start) : start + ',' + count;
+  }
+
+  function buildUnifiedDiff(ops) {
+    var output = '--- Original\n+++ Modified\n';
+    if (ops.length === 0) return output;
+
+    var records = [];
+    var oldLine = 1;
+    var newLine = 1;
+
+    ops.forEach(function (op) {
+      records.push({ op: op, oldLine: oldLine, newLine: newLine });
+      if (op.type !== 'add') oldLine += 1;
+      if (op.type !== 'remove') newLine += 1;
+    });
+
+    var changeIndexes = [];
+    for (var i = 0; i < records.length; i += 1) {
+      if (records[i].op.type !== 'equal') changeIndexes.push(i);
+    }
+    if (changeIndexes.length === 0) return output;
+
+    var context = 3;
+    var hunks = [];
+    var start = Math.max(0, changeIndexes[0] - context);
+    var end = Math.min(records.length - 1, changeIndexes[0] + context);
+
+    for (var c = 1; c < changeIndexes.length; c += 1) {
+      var index = changeIndexes[c];
+      var nextStart = Math.max(0, index - context);
+      var nextEnd = Math.min(records.length - 1, index + context);
+      if (nextStart <= end + 1) {
+        if (nextEnd > end) end = nextEnd;
+      } else {
+        hunks.push([start, end]);
+        start = nextStart;
+        end = nextEnd;
+      }
+    }
+    hunks.push([start, end]);
+
+    hunks.forEach(function (hunk) {
+      var oldStart = 0;
+      var oldCount = 0;
+      var newStart = 0;
+      var newCount = 0;
+      var hasOldLine = false;
+      var hasNewLine = false;
+      var body = [];
+
+      for (var k = hunk[0]; k <= hunk[1]; k += 1) {
+        var record = records[k];
+        var op = record.op;
+
+        if (op.type !== 'add') {
+          if (!hasOldLine) {
+            oldStart = record.oldLine;
+            hasOldLine = true;
+          }
+          oldCount += 1;
+        }
+        if (op.type !== 'remove') {
+          if (!hasNewLine) {
+            newStart = record.newLine;
+            hasNewLine = true;
+          }
+          newCount += 1;
+        }
+
+        var prefix = op.type === 'add' ? '+' : (op.type === 'remove' ? '-' : ' ');
+        body.push(prefix + op.text);
+      }
+
+      if (!hasOldLine) oldStart = records[hunk[0]].oldLine - 1;
+      if (!hasNewLine) newStart = records[hunk[0]].newLine - 1;
+
+      output += '@@ -' + formatUnifiedRange(oldStart, oldCount) + ' +' + formatUnifiedRange(newStart, newCount) + ' @@\n';
+      output += body.join('\n') + '\n';
+    });
+
+    return output;
+  }
+
+  function renderDiffLines(ops) {
+    diffLines.textContent = '';
+    var limit = Math.min(ops.length, DIFF_RENDER_LIMIT);
+    var fragment = document.createDocumentFragment();
+
+    for (var i = 0; i < limit; i += 1) {
+      var op = ops[i];
+      var row = document.createElement('div');
+      row.className = 'diff-line diff-line-' + op.type;
+
+      var oldGutter = document.createElement('span');
+      oldGutter.className = 'diff-gutter';
+      oldGutter.textContent = op.oldIndex === null ? '' : String(op.oldIndex + 1);
+
+      var newGutter = document.createElement('span');
+      newGutter.className = 'diff-gutter';
+      newGutter.textContent = op.newIndex === null ? '' : String(op.newIndex + 1);
+
+      var sign = document.createElement('span');
+      sign.className = 'diff-sign';
+      sign.textContent = op.type === 'add' ? '+' : (op.type === 'remove' ? '−' : '');
+
+      var text = document.createElement('code');
+      text.className = 'diff-text';
+      text.textContent = op.text;
+
+      row.appendChild(oldGutter);
+      row.appendChild(newGutter);
+      row.appendChild(sign);
+      row.appendChild(text);
+      fragment.appendChild(row);
+    }
+
+    diffLines.appendChild(fragment);
+
+    if (ops.length > limit) {
+      diffMore.hidden = false;
+      diffMore.textContent = 'Showing the first ' + limit.toLocaleString() + ' of ' + ops.length.toLocaleString() +
+        ' diff lines. Copy diff includes the complete comparison.';
+    } else {
+      diffMore.hidden = true;
+      diffMore.textContent = '';
+    }
+  }
+
+  function setDiffEmptyState(iconId, title, text, isMatch) {
+    var use = diffEmptyIcon.querySelector('use');
+    if (use) use.setAttribute('href', '#' + iconId);
+    diffEmptyTitle.textContent = title;
+    diffEmptyText.textContent = text;
+    diffEmpty.classList.toggle('is-match', isMatch);
+  }
+
+  function updateDiff() {
+    var oldLines = splitDiffLines(diffOld.value);
+    var newLines = splitDiffLines(diffNew.value);
+    diffOldMeta.textContent = formatCount(oldLines.length, 'line');
+    diffNewMeta.textContent = formatCount(newLines.length, 'line');
+
+    var bothEmpty = oldLines.length === 0 && newLines.length === 0;
+    var ops;
+    try {
+      ops = bothEmpty ? [] : computeLineDiff(oldLines, newLines);
+    } catch (error) {
+      diffCopy.disabled = true;
+      diffCopy.title = 'Comparison failed';
+      diffUnified.value = '';
+      diffEmpty.hidden = false;
+      diffLines.hidden = true;
+      diffLines.textContent = '';
+      diffMore.hidden = true;
+      diffMore.textContent = '';
+      setDiffEmptyState('#i-circle-alert', 'Couldn’t compare these texts', 'Try shortening the inputs and comparing again.', false);
+      setStatus(diffStatus, 'Couldn’t compare these texts: ' + (error && error.message ? error.message : 'unknown error'), 'error');
+      return;
+    }
+
+    var additions = 0;
+    var removals = 0;
+    ops.forEach(function (op) {
+      if (op.type === 'add') additions += 1;
+      else if (op.type === 'remove') removals += 1;
+    });
+
+    diffAddedCount.textContent = String(additions);
+    diffAddedLabel.textContent = additions === 1 ? 'addition' : 'additions';
+    diffRemovedCount.textContent = String(removals);
+    diffRemovedLabel.textContent = removals === 1 ? 'removal' : 'removals';
+
+    var hasChanges = additions > 0 || removals > 0;
+    diffUnified.value = buildUnifiedDiff(ops);
+    diffCopy.disabled = !hasChanges;
+    diffCopy.title = hasChanges ? 'Copy a unified diff' : 'No differences to copy';
+
+    if (bothEmpty) {
+      diffEmpty.hidden = false;
+      diffLines.hidden = true;
+      diffLines.textContent = '';
+      diffMore.hidden = true;
+      diffMore.textContent = '';
+      setDiffEmptyState('#i-diff', 'Paste text into both panes to compare', 'Differences will be highlighted line by line here.', false);
+      setStatus(diffStatus, 'Paste text into both panes to compare.');
+      return;
+    }
+
+    if (!hasChanges) {
+      diffEmpty.hidden = false;
+      diffLines.hidden = true;
+      diffLines.textContent = '';
+      diffMore.hidden = true;
+      diffMore.textContent = '';
+      setDiffEmptyState('#i-circle-check', 'No differences found', 'Both sides match line for line.', true);
+      setStatus(diffStatus, 'No differences — both sides match line for line.', 'ok');
+      return;
+    }
+
+    diffEmpty.hidden = true;
+    diffLines.hidden = false;
+    renderDiffLines(ops);
+    setStatus(diffStatus, formatCount(additions, 'addition') + ' and ' + formatCount(removals, 'removal') + ' found.');
+  }
+
+  function initDiff() {
+    diffOld.addEventListener('input', updateDiff);
+    diffNew.addEventListener('input', updateDiff);
+    updateDiff();
+  }
+
+  /* ------------------------------------------------------------------ *
    * UUID Generator
    * ------------------------------------------------------------------ */
 
@@ -1675,6 +2055,7 @@
   initJwt();
   initUrl();
   initHash();
+  initDiff();
   initUuid();
   initTimestamp();
   initColor();

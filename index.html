@@ -39,6 +39,8 @@
       <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 8.5-8.5"/><path d="m16 7 3 3"/><path d="m13.5 9.5 2 2"/></symbol>
       <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.9 5.02"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07l1.22-1.21"/></symbol>
       <symbol id="i-fingerprint" viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></symbol>
+      <symbol id="i-pages" viewBox="0 0 24 24"><rect x="4" y="4" width="12" height="15" rx="2"/><path d="M8 20h10a2 2 0 0 0 2-2V8"/><path d="M8 9h4M8 13h4"/></symbol>
+      <symbol id="i-diff" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M5 8h4M7 6v4"/><path d="M15 16h4"/></symbol>
       <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
       <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.2h.01"/></symbol>
     </defs>
@@ -77,6 +79,10 @@
         <a class="nav-item" href="#hash" data-tool="hash">
           <svg class="icon" aria-hidden="true"><use href="#i-fingerprint"></use></svg>
           <span>Hash Generator</span>
+        </a>
+        <a class="nav-item" href="#diff" data-tool="diff">
+          <svg class="icon" aria-hidden="true"><use href="#i-pages"></use></svg>
+          <span>Diff Checker</span>
         </a>
         <a class="nav-item" href="#uuid" data-tool="uuid">
           <svg class="icon" aria-hidden="true"><use href="#i-hash"></use></svg>
@@ -465,6 +471,74 @@
               <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
               <span><strong>Local only.</strong> Digests are computed in your browser with the Web Crypto API. Your text is never uploaded.</span>
             </p>
+          </div>
+        </section>
+
+        <!-- Diff Checker -->
+        <section class="tool-panel" id="panel-diff" data-panel="diff" aria-label="Diff Checker" hidden>
+          <div class="card">
+            <div class="editor-grid editor-grid-even">
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="diffOld">Original</label>
+                  <span class="pane-meta" id="diffOldMeta">0 lines</span>
+                </div>
+                <textarea id="diffOld" class="code-area diff-input-area" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Paste the original text here…" aria-describedby="diffStatus"></textarea>
+              </div>
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="diffNew">Modified</label>
+                  <span class="pane-meta" id="diffNewMeta">0 lines</span>
+                </div>
+                <textarea id="diffNew" class="code-area diff-input-area" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Paste the modified text here…" aria-describedby="diffStatus"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="card diff-result-card">
+            <div class="diff-result-head">
+              <div class="diff-result-meta">
+                <div class="diff-counts">
+                  <span class="diff-count diff-count-add">
+                    <span class="diff-count-mark" aria-hidden="true">+</span>
+                    <strong id="diffAddedCount">0</strong>
+                    <span id="diffAddedLabel">additions</span>
+                  </span>
+                  <span class="diff-count diff-count-remove">
+                    <span class="diff-count-mark" aria-hidden="true">−</span>
+                    <strong id="diffRemovedCount">0</strong>
+                    <span id="diffRemovedLabel">removals</span>
+                  </span>
+                </div>
+                <div class="diff-legend" role="group" aria-label="Color key">
+                  <span class="diff-legend-item"><span class="diff-legend-swatch diff-legend-added" aria-hidden="true"></span>Added</span>
+                  <span class="diff-legend-item"><span class="diff-legend-swatch diff-legend-removed" aria-hidden="true"></span>Removed</span>
+                  <span class="diff-legend-item"><span class="diff-legend-swatch diff-legend-unchanged" aria-hidden="true"></span>Unchanged</span>
+                </div>
+              </div>
+              <button class="chip-btn" id="diffCopy" type="button" data-copy-target="diffUnified" aria-label="Copy unified diff" title="No differences to copy" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                <span>Copy diff</span>
+              </button>
+            </div>
+
+            <div class="diff-output" id="diffOutput" tabindex="0" role="region" aria-label="Line-by-line differences">
+              <div class="diff-empty" id="diffEmpty">
+                <span class="diff-empty-icon" aria-hidden="true">
+                  <svg class="icon" id="diffEmptyIcon"><use href="#i-diff"></use></svg>
+                </span>
+                <strong id="diffEmptyTitle">Paste text into both panes to compare</strong>
+                <span id="diffEmptyText">Differences will be highlighted line by line here.</span>
+              </div>
+              <div class="diff-lines" id="diffLines" hidden></div>
+              <p class="diff-more" id="diffMore" hidden></p>
+            </div>
+
+            <textarea id="diffUnified" class="sr-only" readonly tabindex="-1" aria-hidden="true"></textarea>
+
+            <div class="status-row">
+              <span class="status" id="diffStatus" role="status" aria-live="polite">Paste text into both panes to compare.</span>
+            </div>
           </div>
         </section>
 
