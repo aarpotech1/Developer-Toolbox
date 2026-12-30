@@ -147,6 +147,10 @@
       title: 'JWT Decoder',
       description: 'Decode a JSON Web Token locally to inspect its header, payload, and claim dates. The signature is not verified.'
     },
+    url: {
+      title: 'URL Encoder & Decoder',
+      description: 'Encode or decode a single URL component or a full URL locally, with UTF-8 support.'
+    },
     uuid: {
       title: 'UUID Generator',
       description: 'Generate random version 4 UUIDs in batches, ready to copy.'
@@ -829,6 +833,224 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * URL Encoder / Decoder
+   * ------------------------------------------------------------------ */
+
+  var urlMode = 'encode';
+  var urlLastInput = null;
+  var urlInput = $('urlInput');
+  var urlOutput = $('urlOutput');
+  var urlStatus = $('urlStatus');
+  var urlInputMeta = $('urlInputMeta');
+  var urlInputLabel = $('urlInputLabel');
+  var urlOutputLabel = $('urlOutputLabel');
+  var urlRun = $('urlRun');
+  var urlRunLabel = $('urlRunLabel');
+  var urlScope = $('urlScope');
+  var urlScopeHint = $('urlScopeHint');
+  var urlCopy = $('urlCopy');
+  var urlModeButtons = $$('[data-url-mode]');
+
+  var URL_COPY = {
+    encode: {
+      inputLabel: 'Plain text',
+      outputLabel: 'Encoded output',
+      inputPlaceholder: 'Type or paste text or a URL to encode…',
+      outputPlaceholder: 'Encoded output will appear here…',
+      outputAria: 'Encoded output',
+      copyAria: 'Copy encoded output',
+      runLabel: 'Encode URL',
+      emptyMessage: 'Type or paste some text to encode.'
+    },
+    decode: {
+      inputLabel: 'Encoded URL',
+      outputLabel: 'Decoded text',
+      inputPlaceholder: 'Paste an encoded URL or component to decode…',
+      outputPlaceholder: 'Decoded text will appear here…',
+      outputAria: 'Decoded text',
+      copyAria: 'Copy decoded text',
+      runLabel: 'Decode URL',
+      emptyMessage: 'Paste an encoded URL or component to decode.'
+    }
+  };
+
+  var URL_SCOPE_HINTS = {
+    encode: {
+      component: 'Component · encodeURIComponent encodes reserved characters like &, =, ?, /, and spaces — ideal for a single query value.',
+      full: 'Full URL · encodeURI keeps URL structure characters like : / ? # & = + intact and encodes spaces and unsafe characters.'
+    },
+    decode: {
+      component: 'Component · decodeURIComponent decodes every %XX sequence, including reserved characters, back into plain text.',
+      full: 'Full URL · decodeURI decodes %XX sequences but keeps reserved characters like : / ? # & = + encoded.'
+    }
+  };
+
+  function currentUrlScope() {
+    return urlScope.value === 'full' ? 'full' : 'component';
+  }
+
+  function urlFunctionName() {
+    var scope = currentUrlScope();
+    if (urlMode === 'encode') return scope === 'full' ? 'encodeURI' : 'encodeURIComponent';
+    return scope === 'full' ? 'decodeURI' : 'decodeURIComponent';
+  }
+
+  function updateUrlMeta() {
+    urlInputMeta.textContent = formatCount(countChars(urlInput.value), 'character');
+  }
+
+  function applyUrlMode() {
+    var copy = URL_COPY[urlMode];
+    urlModeButtons.forEach(function (button) {
+      var active = button.getAttribute('data-url-mode') === urlMode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    urlInputLabel.textContent = copy.inputLabel;
+    urlOutputLabel.textContent = copy.outputLabel;
+    urlInput.placeholder = copy.inputPlaceholder;
+    urlOutput.placeholder = copy.outputPlaceholder;
+    urlOutput.setAttribute('aria-label', copy.outputAria);
+    urlCopy.setAttribute('aria-label', copy.copyAria);
+    urlRunLabel.textContent = copy.runLabel;
+    urlScopeHint.textContent = URL_SCOPE_HINTS[urlMode][currentUrlScope()];
+  }
+
+  function setUrlMode(mode) {
+    if (mode !== 'encode' && mode !== 'decode') return;
+    if (mode === urlMode) return;
+
+    var hasFreshOutput = urlOutput.value !== '' && urlInput.value === urlLastInput;
+    if (hasFreshOutput) {
+      urlInput.value = urlOutput.value;
+      urlOutput.value = '';
+    } else if (urlOutput.value !== '') {
+      urlOutput.value = '';
+    }
+
+    urlLastInput = null;
+    urlMode = mode;
+    applyUrlMode();
+    updateUrlMeta();
+    setStatus(urlStatus, 'Ready when you are.');
+  }
+
+  function findInvalidPercentSequence(value) {
+    for (var i = 0; i < value.length; i += 1) {
+      if (value.charAt(i) === '%') {
+        if (!/^[0-9a-fA-F]{2}$/.test(value.slice(i + 1, i + 3))) return i;
+        i += 2;
+      }
+    }
+    return -1;
+  }
+
+  function runUrl() {
+    var value = urlInput.value;
+    var scope = currentUrlScope();
+    var copy = URL_COPY[urlMode];
+    var fnName = urlFunctionName();
+
+    if (value === '') {
+      urlOutput.value = '';
+      urlLastInput = null;
+      setStatus(urlStatus, copy.emptyMessage, 'error');
+      return;
+    }
+
+    try {
+      var result;
+      if (urlMode === 'encode') {
+        result = scope === 'full' ? encodeURI(value) : encodeURIComponent(value);
+      } else {
+        var invalidAt = findInvalidPercentSequence(value);
+        if (invalidAt !== -1) {
+          urlOutput.value = '';
+          urlLastInput = null;
+          var snippet = value.slice(invalidAt, invalidAt + 3);
+          setStatus(
+            urlStatus,
+            'Invalid percent sequence at position ' + (invalidAt + 1) + ': “' + snippet + '”. Each % must be followed by two hex digits (0–9, A–F).',
+            'error'
+          );
+          return;
+        }
+        result = scope === 'full' ? decodeURI(value) : decodeURIComponent(value);
+      }
+
+      urlOutput.value = result;
+      urlLastInput = value;
+      setStatus(
+        urlStatus,
+        (urlMode === 'encode' ? 'Encoded' : 'Decoded') + ' with ' + fnName + ' · ' + formatCount(countChars(result), 'character') + '.',
+        'ok'
+      );
+    } catch (error) {
+      urlOutput.value = '';
+      urlLastInput = null;
+      if (urlMode === 'decode') {
+        setStatus(urlStatus, 'Those percent-encoded bytes aren’t valid UTF-8, so they can’t be decoded with ' + fnName + '.', 'error');
+      } else {
+        setStatus(urlStatus, 'That text couldn’t be encoded with ' + fnName + '. It may contain an unpaired surrogate character.', 'error');
+      }
+    }
+  }
+
+  function initUrl() {
+    urlModeButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        setUrlMode(button.getAttribute('data-url-mode'));
+      });
+    });
+
+    urlScope.addEventListener('change', function () {
+      var hadFreshOutput = urlOutput.value !== '' && urlInput.value === urlLastInput;
+      urlOutput.value = '';
+      urlLastInput = null;
+      applyUrlMode();
+      setStatus(
+        urlStatus,
+        hadFreshOutput
+          ? 'Scope set to ' + (currentUrlScope() === 'full' ? 'Full URL' : 'Component') + ' · run the conversion again to refresh the output.'
+          : 'Ready when you are.'
+      );
+    });
+
+    urlRun.addEventListener('click', runUrl);
+    urlInput.addEventListener('input', updateUrlMeta);
+
+    urlInput.addEventListener('keydown', function (event) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        event.preventDefault();
+        runUrl();
+      }
+    });
+
+    $('urlSwap').addEventListener('click', function () {
+      var previousInput = urlInput.value;
+      urlInput.value = urlOutput.value;
+      urlOutput.value = previousInput;
+      urlLastInput = null;
+      urlMode = urlMode === 'encode' ? 'decode' : 'encode';
+      applyUrlMode();
+      updateUrlMeta();
+      setStatus(urlStatus, 'Swapped. Now set to ' + (urlMode === 'encode' ? 'encode' : 'decode') + ' with ' + urlFunctionName() + '.');
+    });
+
+    $('urlClear').addEventListener('click', function () {
+      urlInput.value = '';
+      urlOutput.value = '';
+      urlLastInput = null;
+      updateUrlMeta();
+      setStatus(urlStatus, 'Ready when you are.');
+      urlInput.focus();
+    });
+
+    applyUrlMode();
+    updateUrlMeta();
+  }
+
+  /* ------------------------------------------------------------------ *
    * UUID Generator
    * ------------------------------------------------------------------ */
 
@@ -1352,6 +1574,7 @@
   initJson();
   initBase64();
   initJwt();
+  initUrl();
   initUuid();
   initTimestamp();
   initColor();

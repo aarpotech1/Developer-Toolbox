@@ -37,6 +37,7 @@
       <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
       <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 8.5-8.5"/><path d="m16 7 3 3"/><path d="m13.5 9.5 2 2"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.9 5.02"/><path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07l1.22-1.21"/></symbol>
       <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
       <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.2h.01"/></symbol>
     </defs>
@@ -67,6 +68,10 @@
         <a class="nav-item" href="#jwt" data-tool="jwt">
           <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
           <span>JWT Decoder</span>
+        </a>
+        <a class="nav-item" href="#url" data-tool="url">
+          <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+          <span>URL Encoder</span>
         </a>
         <a class="nav-item" href="#uuid" data-tool="uuid">
           <svg class="icon" aria-hidden="true"><use href="#i-hash"></use></svg>
@@ -296,6 +301,69 @@
                 </div>
               </div>
               <div class="claim-list" id="jwtClaims"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- URL Encoder / Decoder -->
+        <section class="tool-panel" id="panel-url" data-panel="url" aria-label="URL Encoder and Decoder" hidden>
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <div class="segmented" role="group" aria-label="Conversion direction">
+                  <button class="segmented-btn is-active" type="button" data-url-mode="encode" aria-pressed="true">Encode</button>
+                  <button class="segmented-btn" type="button" data-url-mode="decode" aria-pressed="false">Decode</button>
+                </div>
+                <label class="inline-field" for="urlScope">
+                  <span>Scope</span>
+                  <select id="urlScope" aria-describedby="urlScopeHint">
+                    <option value="component">Component</option>
+                    <option value="full">Full URL</option>
+                  </select>
+                </label>
+              </div>
+              <div class="toolbar-group">
+                <button class="btn btn-ghost" id="urlSwap" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-swap"></use></svg>
+                  <span>Swap</span>
+                </button>
+                <button class="btn btn-ghost" id="urlClear" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                  <span>Clear</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="editor-grid editor-grid-even">
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="urlInput" id="urlInputLabel">Plain text</label>
+                  <span class="pane-meta" id="urlInputMeta">0 characters</span>
+                </div>
+                <textarea id="urlInput" class="code-area code-area-short" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Type or paste text to encode…" aria-describedby="urlStatus"></textarea>
+              </div>
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="urlOutput" id="urlOutputLabel">Encoded output</label>
+                  <button class="chip-btn" id="urlCopy" type="button" data-copy-target="urlOutput" aria-label="Copy encoded output">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <textarea id="urlOutput" class="code-area code-area-short" spellcheck="false" readonly placeholder="Encoded output will appear here…" aria-label="Encoded output"></textarea>
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button class="btn btn-primary" id="urlRun" type="button">
+                <span id="urlRunLabel">Encode URL</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+              </button>
+              <span class="hint" id="urlScopeHint">Component · encodeURIComponent encodes all reserved characters — ideal for a single query value.</span>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="urlStatus" role="status" aria-live="polite">Ready when you are.</span>
             </div>
           </div>
         </section>
