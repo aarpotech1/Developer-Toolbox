@@ -36,6 +36,9 @@
       <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
       <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 8.5-8.5"/><path d="m16 7 3 3"/><path d="m13.5 9.5 2 2"/></symbol>
+      <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+      <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.2h.01"/></symbol>
     </defs>
   </svg>
 
@@ -60,6 +63,10 @@
         <a class="nav-item" href="#base64" data-tool="base64">
           <svg class="icon" aria-hidden="true"><use href="#i-binary"></use></svg>
           <span>Base64</span>
+        </a>
+        <a class="nav-item" href="#jwt" data-tool="jwt">
+          <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
+          <span>JWT Decoder</span>
         </a>
         <a class="nav-item" href="#uuid" data-tool="uuid">
           <svg class="icon" aria-hidden="true"><use href="#i-hash"></use></svg>
@@ -200,6 +207,95 @@
 
             <div class="status-row">
               <span class="status" id="b64Status" role="status" aria-live="polite">Ready when you are.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- JWT Decoder -->
+        <section class="tool-panel" id="panel-jwt" data-panel="jwt" aria-label="JWT Decoder" hidden>
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <button class="btn btn-primary" id="jwtDecode" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-key"></use></svg>
+                  <span>Decode token</span>
+                </button>
+                <button class="btn btn-ghost" id="jwtSample" type="button">Load sample</button>
+                <button class="btn btn-ghost" id="jwtClear" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                  <span>Clear</span>
+                </button>
+              </div>
+              <span class="hint">Decoded in your browser · signature not verified</span>
+            </div>
+
+            <div class="editor-pane">
+              <div class="pane-head">
+                <label for="jwtInput">Encoded token</label>
+                <span class="pane-meta" id="jwtInputMeta">0 characters</span>
+              </div>
+              <textarea id="jwtInput" class="code-area jwt-token-area" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="soft" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature" aria-describedby="jwtStatus"></textarea>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="jwtStatus" role="status" aria-live="polite">Paste a JWT and decode it to inspect its contents.</span>
+            </div>
+          </div>
+
+          <div class="jwt-results" id="jwtResults" hidden>
+            <div class="jwt-verdict" id="jwtVerdict" data-state="unknown">
+              <span class="jwt-verdict-icon" aria-hidden="true">
+                <svg class="icon" id="jwtVerdictIcon"><use href="#i-clock"></use></svg>
+              </span>
+              <div class="jwt-verdict-copy">
+                <strong id="jwtVerdictTitle"></strong>
+                <p id="jwtVerdictText"></p>
+              </div>
+            </div>
+
+            <p class="jwt-notice">
+              <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+              <span><strong>Signature not verified.</strong> This decoder reads the header and payload only. Verify the signature with your server or auth library before trusting a token.</span>
+            </p>
+
+            <div class="jwt-grid">
+              <div class="card jwt-card">
+                <div class="jwt-card-head">
+                  <div>
+                    <span class="field-label">Header</span>
+                    <p class="jwt-card-sub">Algorithm and token type</p>
+                  </div>
+                  <button class="chip-btn" type="button" data-copy-target="jwtHeader" aria-label="Copy decoded header">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <textarea id="jwtHeader" class="code-area jwt-json-area" spellcheck="false" readonly placeholder="Decoded header will appear here…" aria-label="Decoded JWT header"></textarea>
+              </div>
+
+              <div class="card jwt-card">
+                <div class="jwt-card-head">
+                  <div>
+                    <span class="field-label">Payload</span>
+                    <p class="jwt-card-sub">Claims and custom data</p>
+                  </div>
+                  <button class="chip-btn" type="button" data-copy-target="jwtPayload" aria-label="Copy decoded payload">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <textarea id="jwtPayload" class="code-area jwt-json-area" spellcheck="false" readonly placeholder="Decoded payload will appear here…" aria-label="Decoded JWT payload"></textarea>
+              </div>
+            </div>
+
+            <div class="card jwt-card jwt-claims-card">
+              <div class="jwt-card-head">
+                <div>
+                  <span class="field-label">Claim dates</span>
+                  <p class="jwt-card-sub">iat, exp, and nbf shown as readable local time</p>
+                </div>
+              </div>
+              <div class="claim-list" id="jwtClaims"></div>
             </div>
           </div>
         </section>

@@ -143,6 +143,10 @@
       title: 'Base64 Encoder & Decoder',
       description: 'Encode text to Base64 or decode it back — with full UTF-8 support.'
     },
+    jwt: {
+      title: 'JWT Decoder',
+      description: 'Decode a JSON Web Token locally to inspect its header, payload, and claim dates. The signature is not verified.'
+    },
     uuid: {
       title: 'UUID Generator',
       description: 'Generate random version 4 UUIDs in batches, ready to copy.'
@@ -488,6 +492,340 @@
 
     applyB64Mode();
     updateB64Meta();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * JWT Decoder
+   * ------------------------------------------------------------------ */
+
+  var jwtInput = $('jwtInput');
+  var jwtInputMeta = $('jwtInputMeta');
+  var jwtStatus = $('jwtStatus');
+  var jwtResults = $('jwtResults');
+  var jwtHeader = $('jwtHeader');
+  var jwtPayload = $('jwtPayload');
+  var jwtClaims = $('jwtClaims');
+  var jwtVerdict = $('jwtVerdict');
+  var jwtVerdictIcon = $('jwtVerdictIcon');
+  var jwtVerdictTitle = $('jwtVerdictTitle');
+  var jwtVerdictText = $('jwtVerdictText');
+  var JWT_DATE_CLAIMS = ['iat', 'exp', 'nbf'];
+
+  function jwtHasOwn(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key);
+  }
+
+  function base64UrlEncode(text) {
+    return encodeBase64(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeJwtSegment(segment, label) {
+    var normalized = segment.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    if (!normalized) throw new Error('The ' + label + ' segment is empty.');
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)) {
+      throw new Error('The ' + label + ' segment isn’t valid Base64URL.');
+    }
+
+    var remainder = normalized.length % 4;
+    if (remainder === 1) throw new Error('The ' + label + ' segment has an invalid length.');
+    var padded = normalized + '='.repeat((4 - remainder) % 4);
+
+    var binary;
+    try {
+      binary = atob(padded);
+    } catch (e) {
+      throw new Error('The ' + label + ' segment could not be decoded.');
+    }
+
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+
+    var text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) {
+      throw new Error('The ' + label + ' segment isn’t valid UTF-8 text.');
+    }
+
+    var parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      throw new Error('The ' + label + ' segment isn’t valid JSON.');
+    }
+
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('The ' + label + ' must decode to a JSON object.');
+    }
+    return parsed;
+  }
+
+  function readJwtNumericDate(value) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && /^[+-]?\d+(\.\d+)?$/.test(value.trim())) {
+      var number = Number(value.trim());
+      if (Number.isFinite(number)) return number;
+    }
+    return null;
+  }
+
+  function formatJwtDate(seconds) {
+    if (!Number.isFinite(seconds)) return '';
+    var date = new Date(seconds * 1000);
+    if (Number.isNaN(date.getTime())) return '';
+    try {
+      return date.toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        timeZoneName: 'short'
+      });
+    } catch (e) {
+      return date.toString();
+    }
+  }
+
+  function rawClaimText(value) {
+    try {
+      var json = JSON.stringify(value);
+      return json === undefined ? String(value) : json;
+    } catch (e) {
+      return String(value);
+    }
+  }
+
+  function renderJwtClaims(payload) {
+    jwtClaims.textContent = '';
+    var present = JWT_DATE_CLAIMS.filter(function (name) { return jwtHasOwn(payload, name); });
+
+    if (present.length === 0) {
+      var empty = document.createElement('p');
+      empty.className = 'jwt-empty-note';
+      empty.textContent = 'No iat, exp, or nbf claims in this payload.';
+      jwtClaims.appendChild(empty);
+      return;
+    }
+
+    var now = Date.now();
+    var fragment = document.createDocumentFragment();
+
+    present.forEach(function (name) {
+      var value = payload[name];
+      var numeric = readJwtNumericDate(value);
+      var formatted = numeric === null ? '' : formatJwtDate(numeric);
+
+      var row = document.createElement('div');
+      row.className = 'claim-row';
+
+      var head = document.createElement('div');
+      head.className = 'claim-head';
+
+      var key = document.createElement('code');
+      key.className = 'claim-key';
+      key.textContent = name;
+
+      var date = document.createElement('span');
+      date.className = 'claim-date';
+
+      var sub = document.createElement('div');
+      sub.className = 'claim-sub';
+
+      var raw = document.createElement('code');
+      raw.className = 'claim-raw';
+      raw.textContent = 'Raw: ' + rawClaimText(value);
+
+      if (formatted) {
+        date.textContent = formatted;
+        var relative = document.createElement('span');
+        relative.className = 'claim-relative';
+        relative.textContent = formatRelative(numeric * 1000 - now);
+        sub.appendChild(raw);
+        sub.appendChild(relative);
+      } else {
+        date.textContent = numeric === null ? 'Not a numeric date' : 'Date out of range';
+        date.classList.add('is-invalid');
+        sub.appendChild(raw);
+      }
+
+      head.appendChild(key);
+      head.appendChild(date);
+      row.appendChild(head);
+      row.appendChild(sub);
+      fragment.appendChild(row);
+    });
+
+    jwtClaims.appendChild(fragment);
+  }
+
+  function setJwtVerdict(state, title, text, iconId) {
+    jwtVerdict.dataset.state = state;
+    jwtVerdictTitle.textContent = title;
+    jwtVerdictText.textContent = text;
+    var use = jwtVerdictIcon.querySelector('use');
+    if (use) use.setAttribute('href', '#' + iconId);
+  }
+
+  function renderJwtVerdict(payload) {
+    var now = Date.now();
+    var hasExp = jwtHasOwn(payload, 'exp');
+    var expValue = hasExp ? readJwtNumericDate(payload.exp) : null;
+    var expDate = expValue !== null ? formatJwtDate(expValue) : '';
+    var expMs = expDate ? expValue * 1000 : null;
+
+    var nbfValue = jwtHasOwn(payload, 'nbf') ? readJwtNumericDate(payload.nbf) : null;
+    var nbfDate = nbfValue !== null ? formatJwtDate(nbfValue) : '';
+    var nbfMs = nbfDate ? nbfValue * 1000 : null;
+
+    if (hasExp && expMs === null) {
+      setJwtVerdict(
+        'unknown',
+        'Expiration claim can’t be read',
+        expValue === null
+          ? 'The exp claim is not a numeric date, so the validity window can’t be determined.'
+          : 'The exp claim is numeric but falls outside the readable date range.',
+        'i-circle-alert'
+      );
+      return;
+    }
+
+    if (expMs !== null && expMs <= now) {
+      setJwtVerdict(
+        'expired',
+        'Token is expired',
+        'Expired ' + formatRelative(expMs - now) + ' · ' + expDate + '.',
+        'i-circle-alert'
+      );
+      return;
+    }
+
+    if (nbfMs !== null && nbfMs > now) {
+      var pendingText = 'Becomes valid ' + formatRelative(nbfMs - now) + '.';
+      if (expMs !== null) {
+        pendingText += ' Expires ' + formatRelative(expMs - now) + ' · ' + expDate + '.';
+      }
+      setJwtVerdict('pending', 'Token is not valid yet', pendingText, 'i-clock');
+      return;
+    }
+
+    if (expMs !== null) {
+      setJwtVerdict(
+        'valid',
+        'Token is still valid',
+        'Expires ' + formatRelative(expMs - now) + ' · ' + expDate + '.',
+        'i-check-circle'
+      );
+      return;
+    }
+
+    setJwtVerdict(
+      'unknown',
+      'No expiration claim',
+      'This token has no exp claim, so its validity window can’t be determined.',
+      'i-clock'
+    );
+  }
+
+  function updateJwtMeta() {
+    jwtInputMeta.textContent = formatCount(countChars(jwtInput.value), 'character');
+  }
+
+  function hideJwtResults() {
+    jwtResults.hidden = true;
+  }
+
+  function decodeJwt() {
+    var token = jwtInput.value.trim();
+    if (!token) {
+      hideJwtResults();
+      setStatus(jwtStatus, 'Paste a JWT first.', 'error');
+      return;
+    }
+
+    var parts = token.split('.');
+    if (parts.length !== 3) {
+      hideJwtResults();
+      setStatus(
+        jwtStatus,
+        parts.length < 3
+          ? 'That token has ' + formatCount(parts.length, 'part') + '. A JWT needs three dot-separated parts: header.payload.signature.'
+          : 'That token has ' + parts.length + ' parts. A signed JWT has exactly three: header.payload.signature.',
+        'error'
+      );
+      return;
+    }
+
+    var signature = parts[2].replace(/\s+/g, '');
+    if (signature && !/^[A-Za-z0-9_-]+={0,2}$/.test(signature)) {
+      hideJwtResults();
+      setStatus(jwtStatus, 'That token isn’t valid: the signature segment contains characters that aren’t allowed in Base64URL.', 'error');
+      return;
+    }
+
+    try {
+      var header = decodeJwtSegment(parts[0], 'header');
+      var payload = decodeJwtSegment(parts[1], 'payload');
+
+      jwtHeader.value = JSON.stringify(header, null, 2);
+      jwtPayload.value = JSON.stringify(payload, null, 2);
+      renderJwtClaims(payload);
+      renderJwtVerdict(payload);
+      jwtResults.hidden = false;
+
+      setStatus(
+        jwtStatus,
+        'Decoded ' + formatCount(Object.keys(payload).length, 'payload claim') + ' · signature not verified.',
+        'ok'
+      );
+    } catch (error) {
+      hideJwtResults();
+      setStatus(jwtStatus, error && error.message ? error.message : 'That token could not be decoded.', 'error');
+    }
+  }
+
+  function loadJwtSample() {
+    var now = Math.floor(Date.now() / 1000);
+    var header = { alg: 'HS256', typ: 'JWT' };
+    var payload = {
+      sub: '1234567890',
+      name: 'Ada Lovelace',
+      role: 'admin',
+      iat: now - 300,
+      nbf: now - 300,
+      exp: now + 3600
+    };
+    jwtInput.value = base64UrlEncode(JSON.stringify(header)) + '.' +
+      base64UrlEncode(JSON.stringify(payload)) + '.c2lnbmF0dXJl';
+    updateJwtMeta();
+    decodeJwt();
+  }
+
+  function initJwt() {
+    jwtInput.addEventListener('input', updateJwtMeta);
+    jwtInput.addEventListener('keydown', function (event) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        event.preventDefault();
+        decodeJwt();
+      }
+    });
+
+    $('jwtDecode').addEventListener('click', decodeJwt);
+    $('jwtSample').addEventListener('click', loadJwtSample);
+
+    $('jwtClear').addEventListener('click', function () {
+      jwtInput.value = '';
+      jwtHeader.value = '';
+      jwtPayload.value = '';
+      jwtClaims.textContent = '';
+      updateJwtMeta();
+      hideJwtResults();
+      setStatus(jwtStatus, 'Paste a JWT and decode it to inspect its contents.');
+      jwtInput.focus();
+    });
+
+    updateJwtMeta();
   }
 
   /* ------------------------------------------------------------------ *
@@ -1013,6 +1351,7 @@
   initNavigation();
   initJson();
   initBase64();
+  initJwt();
   initUuid();
   initTimestamp();
   initColor();

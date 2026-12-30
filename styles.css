@@ -13,6 +13,8 @@
   --success-soft: rgba(16, 185, 129, 0.12);
   --danger: #f43f5e;
   --danger-soft: rgba(244, 63, 94, 0.12);
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.13);
   --transition: 160ms ease;
 }
 
@@ -787,6 +789,241 @@ select:focus-visible,
   color: var(--danger);
 }
 
+/* JWT Decoder */
+
+.code-area.jwt-token-area {
+  height: 132px;
+  min-height: 112px;
+  word-break: break-all;
+}
+
+.jwt-results {
+  margin-top: 16px;
+}
+
+.jwt-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.jwt-verdict-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.jwt-verdict-icon .icon {
+  width: 19px;
+  height: 19px;
+}
+
+.jwt-verdict-copy {
+  min-width: 0;
+}
+
+.jwt-verdict-copy strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+}
+
+.jwt-verdict-copy p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.jwt-verdict[data-state="valid"] {
+  border-color: rgba(16, 185, 129, 0.38);
+  background: linear-gradient(135deg, var(--success-soft), transparent 72%), var(--surface);
+}
+
+.jwt-verdict[data-state="valid"] .jwt-verdict-icon {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.jwt-verdict[data-state="expired"] {
+  border-color: rgba(244, 63, 94, 0.38);
+  background: linear-gradient(135deg, var(--danger-soft), transparent 72%), var(--surface);
+}
+
+.jwt-verdict[data-state="expired"] .jwt-verdict-icon {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.jwt-verdict[data-state="pending"] {
+  border-color: rgba(245, 158, 11, 0.38);
+  background: linear-gradient(135deg, var(--warning-soft), transparent 72%), var(--surface);
+}
+
+.jwt-verdict[data-state="pending"] .jwt-verdict-icon {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.jwt-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 10px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.jwt-notice .icon {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.jwt-notice strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.jwt-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.jwt-card {
+  min-width: 0;
+  padding: 16px;
+}
+
+.jwt-grid .card + .card {
+  margin-top: 0;
+}
+
+.jwt-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.jwt-card-head > div {
+  min-width: 0;
+}
+
+.jwt-card-sub {
+  margin: 3px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.code-area.jwt-json-area {
+  height: clamp(220px, 30vh, 320px);
+  min-height: 200px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+}
+
+.jwt-claims-card {
+  margin-top: 16px;
+}
+
+.claim-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.claim-row {
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.claim-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+.claim-key {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.claim-date {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.claim-date.is-invalid {
+  color: var(--danger);
+}
+
+.claim-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 5px;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.claim-raw {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.claim-relative {
+  color: var(--muted);
+}
+
+.jwt-empty-note {
+  margin: 0;
+  padding: 12px 13px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 /* UUID */
 
 .uuid-controls {
@@ -1374,7 +1611,8 @@ select:focus-visible,
 
 @media (max-width: 780px) {
   .editor-grid-even,
-  .split-grid {
+  .split-grid,
+  .jwt-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1489,7 +1727,8 @@ select:focus-visible,
   .input,
   .code-input,
   select,
-  .code-area {
+  .code-area,
+  .code-area.jwt-json-area {
     font-size: 16px;
   }
 
