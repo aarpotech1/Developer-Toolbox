@@ -51,6 +51,8 @@
       <symbol id="i-robot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V5"/><circle cx="12" cy="4" r="1"/><path d="M9 13h.01M15 13h.01"/><path d="M9 16h6"/></symbol>
       <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6.5 10h.01M9.5 10h.01M12.5 10h.01M15.5 10h.01M18 10h.01M7 14h10"/></symbol>
       <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 8v4.5l3 1.8"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 20h14"/></symbol>
       <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
       <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.2h.01"/></symbol>
     </defs>
@@ -141,6 +143,10 @@
       </nav>
 
       <div class="sidebar-foot">
+        <button class="btn shortcuts-btn" id="toolkitOpen" type="button" aria-haspopup="dialog" aria-controls="toolkitModal">
+          <svg class="icon" aria-hidden="true"><use href="#i-share"></use></svg>
+          <span>Export &amp; import toolkit</span>
+        </button>
         <button class="btn shortcuts-btn" id="historyOpen" type="button" aria-haspopup="dialog" aria-controls="historyModal">
           <svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg>
           <span>Recent inputs</span>
@@ -1407,6 +1413,50 @@
         </section>
 
       </main>
+    </div>
+  </div>
+
+  <div class="shortcuts-backdrop" id="toolkitModal" hidden>
+    <div class="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="toolkitTitle" aria-describedby="toolkitIntro" tabindex="-1">
+      <div class="shortcuts-head">
+        <div>
+          <h2 id="toolkitTitle">Export &amp; import toolkit</h2>
+          <p id="toolkitIntro">Download everything typed into the toolbox as one JSON file, then load it back later or on another device to put it all back.</p>
+        </div>
+        <button class="icon-btn shortcuts-close" id="toolkitClose" type="button" aria-label="Close toolkit export and import" title="Close">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+
+      <div class="toolkit-block">
+        <span class="field-label">Export</span>
+        <p class="toolkit-copy">Saves every tool input and setting as a single file you can share.</p>
+        <div class="action-row">
+          <button class="btn btn-primary" id="toolkitExport" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+            <span>Download toolkit</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="toolkit-block">
+        <span class="field-label">Import</span>
+        <p class="toolkit-copy">Load a toolkit file to restore the workspace. Your current inputs are replaced, and the file is checked before anything is applied.</p>
+        <div class="action-row">
+          <input class="sr-only" id="toolkitFile" type="file" accept="application/json,.json" tabindex="-1" aria-hidden="true">
+          <button class="btn" id="toolkitImport" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+            <span>Choose toolkit file</span>
+          </button>
+        </div>
+      </div>
+
+      <span class="status" id="toolkitStatus" role="status" aria-live="polite"></span>
+
+      <div class="shortcuts-note">
+        <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+        <span>Exporting and importing happen in this browser only. A toolkit file holds exactly what you typed, minus the AI Helper and Free Tool Finder search fields.</span>
+      </div>
     </div>
   </div>
 

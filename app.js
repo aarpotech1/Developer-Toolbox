@@ -4824,6 +4824,304 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Export & import toolkit
+   * ------------------------------------------------------------------ */
+
+  var TOOLKIT_VERSION = 1;
+
+  // Each tool's inputs, as the user sees them. Outputs are left out: they come back when an input is restored.
+  var TOOLKIT_FIELDS = {
+    json: ['jsonInput', 'jsonIndent'],
+    base64: ['b64Input'],
+    jwt: ['jwtInput'],
+    url: ['urlInput', 'urlScope'],
+    hash: ['hashInput', 'hashSha1Toggle', 'hashSha256Toggle', 'hashSha384Toggle', 'hashSha512Toggle'],
+    diff: ['diffOld', 'diffNew'],
+    regex: ['regexPattern', 'regexFlagG', 'regexFlagI', 'regexFlagM', 'regexFlagS', 'regexFlagU', 'regexText'],
+    markdown: ['markdownInput'],
+    base: ['baseInput'],
+    lines: ['lineInput', 'lineSort', 'lineDedupe', 'lineTrim', 'lineDropEmpty', 'lineReverse'],
+    chmod: ['chmodOctal'],
+    ai: ['aiInput'],
+    uuid: ['uuidCount', 'uuidUppercase', 'uuidHyphens'],
+    timestamp: ['tsInput', 'dateInput'],
+    color: ['colorInput'],
+    cron: ['cronExpression'],
+    finder: ['finderNeed', 'finderLang']
+  };
+
+  function toolkitFieldIds() {
+    var ids = [];
+    Object.keys(TOOLKIT_FIELDS).forEach(function (tool) {
+      ids = ids.concat(TOOLKIT_FIELDS[tool]);
+    });
+    return ids;
+  }
+
+  function toolkitValueOf(field) {
+    var type = (field.type || '').toLowerCase();
+    if (type === 'checkbox') return field.checked;
+    return field.value;
+  }
+
+  // The JSON written to the file: same ids everywhere, nothing else about the page.
+  function toolkitFeatures() {
+    return {
+      baseRadix: String(baseCurrent),
+      regexFlags: regexFlagInputs.map(function (input) {
+        return input.checked ? input.getAttribute('data-regex-flag') : '';
+      }).join(''),
+      chmodValue: formatChmodOctal(chmodValueFromControls()),
+      aiTask: aiCurrentTask
+    };
+  }
+
+  function toolkitSnapshot() {
+    var data = {};
+    toolkitFieldIds().forEach(function (id) {
+      var field = $(id);
+      if (!field) return;
+      data[id] = toolkitValueOf(field);
+    });
+    return {
+      app: 'Developer Toolbox',
+      kind: 'toolkit',
+      version: TOOLKIT_VERSION,
+      exportedAt: new Date().toISOString(),
+      inputs: data,
+      features: toolkitFeatures()
+    };
+  }
+
+  function toolkitFilename() {
+    var date = new Date();
+    return 'developer-toolbox-' + date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) + '.json';
+  }
+
+  function toolkitStatus(message, kind) {
+    setStatus($('toolkitStatus'), message, kind);
+  }
+
+  /**
+   * Checks a parsed toolkit file before anything touches the page.
+   * Returns { inputs } when it is usable, or { error } naming the problem.
+   */
+  function toolkitValidate(parsed) {
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { error: 'That file is not a toolkit: a JSON object was expected.' };
+    }
+    if (parsed.kind !== 'toolkit') {
+      return { error: 'That JSON file is not a Developer Toolbox toolkit.' };
+    }
+    if (parsed.version !== undefined) {
+      if (typeof parsed.version !== 'number' || parsed.version !== Math.floor(parsed.version) || parsed.version < 1) {
+        return { error: 'The toolkit file has an invalid "version" value.' };
+      }
+      if (parsed.version > TOOLKIT_VERSION) {
+        return { error: 'That toolkit came from a newer version of Developer Toolbox (format ' + parsed.version + ').' };
+      }
+    }
+    var inputs = parsed.inputs;
+    if (inputs === null || typeof inputs !== 'object' || Array.isArray(inputs)) {
+      return { error: 'The toolkit file is missing its "inputs" object.' };
+    }
+
+    var known = {};
+    toolkitFieldIds().forEach(function (id) { known[id] = true; });
+
+    var clean = {};
+    var keys = Object.keys(inputs);
+    for (var i = 0; i < keys.length; i++) {
+      var id = keys[i];
+      if (!known[id]) continue;
+      var field = $(id);
+      var value = inputs[id];
+      var isFlag = field && (field.type || '').toLowerCase() === 'checkbox';
+      if (isFlag) {
+        if (typeof value !== 'boolean') {
+          return { error: 'The value for "' + id + '" should be true or false.' };
+        }
+      } else if (typeof value !== 'string') {
+        return { error: 'The value for "' + id + '" should be text.' };
+      }
+      clean[id] = value;
+    }
+
+    var features = parsed.features;
+    if (features !== undefined) {
+      if (features === null || typeof features !== 'object' || Array.isArray(features)) {
+        return { error: 'The toolkit file has an invalid "features" value.' };
+      }
+      var names = Object.keys(toolkitFeatures());
+      for (var n = 0; n < names.length; n++) {
+        if (!Object.prototype.hasOwnProperty.call(features, names[n])) continue;
+        var feature = features[names[n]];
+        if (typeof feature !== 'string') {
+          return { error: 'The value for "' + names[n] + '" in features should be text.' };
+        }
+      }
+    }
+    return { inputs: clean, features: features || {} };
+  }
+
+  function toolkitApply(inputs, features) {
+    var changed = 0;
+    Object.keys(inputs).forEach(function (id) {
+      var field = $(id);
+      if (!field) return;
+      var type = (field.type || '').toLowerCase();
+      if (type === 'checkbox') field.checked = inputs[id];
+      else field.value = inputs[id];
+      changed += 1;
+    });
+    features = features || {};
+    function has(name) { return Object.prototype.hasOwnProperty.call(features, name); }
+
+    if (has('baseRadix') && BASE_INFO[Number(features.baseRadix)]) {
+      applyBaseSelection(Number(features.baseRadix));
+    }
+    if (has('regexFlags')) {
+      var flags = features.regexFlags;
+      regexFlagInputs.forEach(function (input) {
+        input.checked = flags.indexOf(input.getAttribute('data-regex-flag')) !== -1;
+      });
+    }
+    if (has('chmodValue') && /^[0-7]{1,4}$/.test(features.chmodValue)) {
+      var chmod = parseInt(features.chmodValue, 8);
+      applyChmodValueToControls(chmod);
+      chmodOctal.value = formatChmodOctal(chmod);
+      updateChmodReadouts(chmod);
+    }
+    if (has('aiTask') && AI_TASKS[features.aiTask]) {
+      applyAiTask(features.aiTask);
+    }
+
+    // Re-run each tool's own update so the outputs that follow from a restored input are rebuilt.
+    Object.keys(inputs).forEach(function (id) {
+      var field = $(id);
+      if (!field) return;
+      if (field.tagName === 'SELECT' || (field.type || '').toLowerCase() === 'checkbox') {
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    if (changed) updateBase();
+    return changed;
+  }
+
+  function toolkitExport() {
+    var snapshot = toolkitSnapshot();
+    var text = JSON.stringify(snapshot, null, 2);
+    var blob = new Blob([text], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = toolkitFilename();
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    toolkitStatus('Downloaded ' + toolkitFilename() + ' with ' + formatCount(Object.keys(snapshot.inputs).length, 'input') + '.', 'ok');
+  }
+
+  function kitReadFile(file) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toolkitStatus('That file is over 5 MB — it does not look like a toolkit.', 'error');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onerror = function () {
+      toolkitStatus('The file could not be read. Try choosing it again.', 'error');
+    };
+    reader.onload = function () {
+      toolkitImportText(String(reader.result || ''));
+    };
+    reader.readAsText(file);
+  }
+
+  function toolkitImportText(text) {
+    var parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (e) {
+      var detail = e && e.message ? e.message : 'it is not valid JSON';
+      toolkitStatus('That file is not valid JSON — ' + detail + '. Nothing was changed.', 'error');
+      return;
+    }
+    var result = toolkitValidate(parsed);
+    if (result.error) {
+      toolkitStatus(result.error + ' Nothing was changed.', 'error');
+      return;
+    }
+    var count = toolkitApply(result.inputs, result.features);
+    toolkitStatus('Restored ' + formatCount(count, 'input') + ' from the toolkit file.', 'ok');
+    showToast('Toolkit imported');
+  }
+
+  function initToolkit() {
+    var modal = $('toolkitModal');
+    if (!modal) return;
+    var open = $('toolkitOpen');
+    var close = $('toolkitClose');
+    var exportBtn = $('toolkitExport');
+    var importBtn = $('toolkitImport');
+    var fileInput = $('toolkitFile');
+    var dialog = modal.querySelector('.shortcuts-modal');
+    var lastFocus = null;
+
+    function closeModal(restore) {
+      if (modal.hidden) return;
+      modal.hidden = true;
+      document.body.classList.remove('has-modal');
+      var target = restore && lastFocus && document.contains(lastFocus) ? lastFocus : open;
+      lastFocus = null;
+      if (target && target.focus) target.focus();
+    }
+
+    open.addEventListener('click', function () {
+      lastFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
+      modal.hidden = false;
+      document.body.classList.add('has-modal');
+      toolkitStatus('');
+      dialog.focus();
+    });
+    close.addEventListener('click', function () { closeModal(true); });
+    modal.addEventListener('mousedown', function (event) {
+      if (event.target === modal) closeModal(true);
+    });
+    exportBtn.addEventListener('click', toolkitExport);
+    importBtn.addEventListener('click', function () {
+      fileInput.value = '';
+      fileInput.click();
+    });
+    fileInput.addEventListener('change', function () {
+      if (fileInput.files && fileInput.files[0]) kitReadFile(fileInput.files[0]);
+    });
+    document.addEventListener('keydown', function (event) {
+      if (modal.hidden) return;
+      if (event.key === 'Escape' || event.key === 'Esc') {
+        event.preventDefault();
+        closeModal(true);
+      } else if (event.key === 'Tab') {
+        var focusable = $$('button, [href], input:not(.sr-only), select, textarea, [tabindex]:not([tabindex="-1"])', dialog)
+          .filter(function (element) { return !element.disabled && element.offsetParent !== null; });
+        if (!focusable.length) return;
+        var first = focusable[0];
+        var last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
    * Shared textarea behavior + boot
    * ------------------------------------------------------------------ */
 
@@ -4912,6 +5210,7 @@
   initTheme();
   initNavigation();
   initRecent();
+  initToolkit();
   initShortcuts();
   initJson();
   initBase64();

@@ -3930,6 +3930,27 @@ body.has-modal {
   min-height: 280px;
 }
 
+/* Export & import toolkit */
+
+.toolkit-block + .toolkit-block {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.toolkit-copy {
+  margin: 6px 0 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+#toolkitStatus {
+  display: block;
+  min-height: 19px;
+  margin-top: 14px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
