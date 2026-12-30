@@ -281,25 +281,172 @@
   var paletteMatches = [];
   var paletteActive = 0;
 
+  // Letters of `word` found in order inside `text`, as a list of indices, or null when they do not appear.
+  // A start-of-word hit, a letter right after the previous hit, and the start of the text score highest.
+  // Where a letter can go in several places, the place that scores best is chosen.
+  function paletteSubsequence(word, text) {
+    var length = text.length;
+
+    // For each query letter, every index it could sit at (capped, so long text stays fast).
+    var options = [];
+    for (var w = 0; w < word.length; w++) {
+      var places = [];
+      var from = 0;
+      while (from < length && places.length < 40) {
+        var at = text.indexOf(word.charAt(w), from);
+        if (at === -1) break;
+        places.push(at);
+        from = at + 1;
+      }
+      if (!places.length) return null;
+      options.push(places);
+    }
+
+    // best[i][j]: the best score for the first i + 1 letters, with the last of them at options[i][j].
+    var best = [];
+    best.push(options[0].map(function (place) { return paletteLetterScore(text, place, -1); }));
+    for (var i = 1; i < options.length; i++) {
+      var row = [];
+      for (var k = 0; k < options[i].length; k++) {
+        var place = options[i][k];
+        var top = -Infinity;
+        for (var p = 0; p < options[i - 1].length; p++) {
+          var prevPlace = options[i - 1][p];
+          if (prevPlace >= place) break;
+          var candidate = best[i - 1][p] + paletteLetterScore(text, place, prevPlace) - (place - prevPlace - 1) * 0.8;
+          if (candidate > top) top = candidate;
+        }
+        row.push(top);
+      }
+      best.push(row);
+    }
+
+    var last = best[best.length - 1];
+    var chosen = 0;
+    for (var t = 1; t < last.length; t++) if (last[t] > last[chosen]) chosen = t;
+    if (!isFinite(last[chosen])) return null;
+
+    // Walk back through the table to recover the places that gave the score.
+    var indices = [];
+    var column = chosen;
+    for (var b = options.length - 1; b >= 0; b--) {
+      indices.unshift(options[b][column]);
+      if (b === 0) break;
+      var want = best[b][column];
+      for (var q = 0; q < options[b - 1].length; q++) {
+        var prevAt = options[b - 1][q];
+        if (prevAt >= options[b][column]) break;
+        var total = best[b - 1][q] + paletteLetterScore(text, options[b][column], prevAt) - (options[b][column] - prevAt - 1) * 0.8;
+        if (Math.abs(total - want) < 0.001) {
+          column = q;
+          break;
+        }
+      }
+    }
+    return { indices: indices, score: last[chosen] };
+  }
+
+  function paletteLetterScore(text, at, prevAt) {
+    var prev = at > 0 ? text.charAt(at - 1) : '';
+    var boundary = at === 0 || /[^a-z0-9]/.test(prev);
+    var score = 1;
+    if (boundary) score += 6;
+    if (at === 0) score += 4;
+    if (prevAt === at - 1) score += 2;
+    return score;
+  }
+
+  function paletteRange(from, to) {
+    var out = [];
+    for (var i = from; i < to; i++) out.push(i);
+    return out;
+  }
+
+  // How well one query term matches a tool: exact hits beat in-order letters, name beats description.
+  // `field` says which text the indices point into.
+  function paletteMatchTerm(term, tool) {
+    var title = tool.title.toLowerCase();
+    var desc = tool.description.toLowerCase();
+
+    var at = title.indexOf(term);
+    if (at !== -1) return { field: 'title', indices: paletteRange(at, at + term.length), score: (at === 0 ? 120 : 90) - at * 0.2 };
+    at = desc.indexOf(term);
+    if (at !== -1) return { field: 'desc', indices: paletteRange(at, at + term.length), score: (at === 0 ? 50 : 40) - at * 0.2 };
+
+    var sub = paletteSubsequence(term, title);
+    if (sub) return { field: 'title', indices: sub.indices, score: sub.score + 20 };
+    sub = paletteSubsequence(term, desc);
+    if (sub) return { field: 'desc', indices: sub.indices, score: sub.score };
+
+    return null;
+  }
+
   function paletteFilter(query) {
     var words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return PALETTE_INDEX.slice();
-    return PALETTE_INDEX.map(function (tool) {
-      var title = tool.title.toLowerCase();
-      var text = (tool.title + ' ' + tool.description).toLowerCase();
-      if (!words.every(function (word) { return text.indexOf(word) !== -1; })) return null;
-      var score = 0;
-      words.forEach(function (word) {
-        if (title.indexOf(word) === 0) score += 4;
-        else if (title.indexOf(word) !== -1) score += 2;
-        else score += 1;
+    if (!words.length) {
+      return PALETTE_INDEX.map(function (tool) {
+        return { tool: tool, titleIndices: [], descIndices: [] };
       });
-      return { tool: tool, score: score };
-    }).filter(Boolean).sort(function (a, b) {
-      return b.score - a.score;
-    }).map(function (entry) {
-      return entry.tool;
+    }
+
+    var results = [];
+    PALETTE_INDEX.forEach(function (tool) {
+      var score = 0;
+      var titleHits = {};
+      var descHits = {};
+
+      for (var w = 0; w < words.length; w++) {
+        var hit = paletteMatchTerm(words[w], tool);
+        if (!hit) return;
+        score += hit.score;
+        var target = hit.field === 'title' ? titleHits : descHits;
+        hit.indices.forEach(function (index) { target[index] = true; });
+      }
+
+      results.push({
+        tool: tool,
+        score: score,
+        titleIndices: Object.keys(titleHits).map(Number).sort(function (a, b) { return a - b; }),
+        descIndices: Object.keys(descHits).map(Number).sort(function (a, b) { return a - b; })
+      });
     });
+
+    results.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.tool.title.localeCompare(b.tool.title);
+    });
+    return results;
+  }
+
+  // Builds a span's text with every character at one of `indices` wrapped in a <mark>.
+  function paletteHighlight(element, text, indices) {
+    element.textContent = '';
+    if (!indices.length) {
+      element.textContent = text;
+      return;
+    }
+    var marks = {};
+    indices.forEach(function (index) { marks[index] = true; });
+    var run = '';
+    var runMarked = false;
+    for (var i = 0; i <= text.length; i++) {
+      var marked = i < text.length && !!marks[i];
+      if (i === text.length || marked !== runMarked) {
+        if (run) {
+          if (runMarked) {
+            var mark = document.createElement('mark');
+            mark.className = 'palette-hl';
+            mark.textContent = run;
+            element.appendChild(mark);
+          } else {
+            element.appendChild(document.createTextNode(run));
+          }
+        }
+        run = '';
+        runMarked = marked;
+      }
+      if (i < text.length) run += text.charAt(i);
+    }
   }
 
   function palettePaint() {
@@ -307,7 +454,8 @@
     paletteEmpty.hidden = paletteMatches.length > 0;
     if (paletteActive >= paletteMatches.length) paletteActive = Math.max(0, paletteMatches.length - 1);
 
-    paletteMatches.forEach(function (tool, index) {
+    paletteMatches.forEach(function (match, index) {
+      var tool = match.tool;
       var item = document.createElement('li');
       item.className = 'palette-option';
       item.setAttribute('role', 'option');
@@ -326,11 +474,11 @@
       copy.className = 'palette-option-copy';
       var title = document.createElement('span');
       title.className = 'palette-option-title';
-      title.textContent = tool.title;
+      paletteHighlight(title, tool.title, match.titleIndices);
       copy.appendChild(title);
       var desc = document.createElement('span');
       desc.className = 'palette-option-desc';
-      desc.textContent = tool.description;
+      paletteHighlight(desc, tool.description, match.descIndices);
       copy.appendChild(desc);
       item.appendChild(copy);
 
@@ -356,7 +504,7 @@
     if (options[paletteActive] && options[paletteActive].scrollIntoView) {
       options[paletteActive].scrollIntoView({ block: 'nearest' });
     }
-    paletteInput.setAttribute('aria-activedescendant', paletteMatches[paletteActive] ? 'palette-option-' + paletteMatches[paletteActive].id : '');
+    paletteInput.setAttribute('aria-activedescendant', paletteMatches[paletteActive] ? 'palette-option-' + paletteMatches[paletteActive].tool.id : '');
   }
 
   function paletteUpdate() {
@@ -366,8 +514,9 @@
   }
 
   function paletteChoose(index) {
-    var tool = paletteMatches[index];
-    if (!tool) return;
+    var match = paletteMatches[index];
+    if (!match) return;
+    var tool = match.tool;
     paletteClose();
     showTool(tool.id, true);
     var panel = $('panel-' + tool.id);

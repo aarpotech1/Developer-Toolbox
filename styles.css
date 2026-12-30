@@ -4067,6 +4067,23 @@ body.has-modal {
   overflow-wrap: anywhere;
 }
 
+.palette-hl {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: inherit;
+  padding: 0 1px;
+  margin: 0 -1px;
+}
+
+.palette-option[aria-selected="true"] .palette-hl {
+  background: rgba(79, 124, 255, 0.26);
+}
+
+[data-theme="light"] .palette-option[aria-selected="true"] .palette-hl {
+  background: rgba(79, 124, 255, 0.2);
+}
+
 .palette-empty {
   margin: 0;
   padding: 22px 16px;
