@@ -167,6 +167,14 @@
       title: 'Markdown Previewer',
       description: 'Write Markdown and see a live, safely rendered preview. Raw HTML is escaped and shown as text.'
     },
+    base: {
+      title: 'Number Base Converter',
+      description: 'Convert whole numbers between binary, octal, decimal, and hexadecimal, with exact BigInt precision.'
+    },
+    lines: {
+      title: 'Line Sorter & Deduplicator',
+      description: 'Sort, deduplicate, trim, filter, and reverse lines of text live in your browser.'
+    },
     uuid: {
       title: 'UUID Generator',
       description: 'Generate random version 4 UUIDs in batches, ready to copy.'
@@ -2514,6 +2522,291 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Number Base Converter
+   * ------------------------------------------------------------------ */
+
+  var baseInput = $('baseInput');
+  var baseInputLabel = $('baseInputLabel');
+  var baseStatus = $('baseStatus');
+  var baseButtons = $$('[data-base]');
+  var baseCurrent = 10;
+
+  var BASE_INFO = {
+    2: {
+      label: 'Binary',
+      inputLabel: 'Binary value',
+      placeholder: 'e.g. 10101101',
+      output: $('baseBinary'),
+      digitHelp: 'Use only 0 and 1.'
+    },
+    8: {
+      label: 'Octal',
+      inputLabel: 'Octal value',
+      placeholder: 'e.g. 755',
+      output: $('baseOctal'),
+      digitHelp: 'Use only 0–7.'
+    },
+    10: {
+      label: 'Decimal',
+      inputLabel: 'Decimal value',
+      placeholder: 'e.g. 12345',
+      output: $('baseDecimal'),
+      digitHelp: 'Use only 0–9.'
+    },
+    16: {
+      label: 'Hexadecimal',
+      inputLabel: 'Hexadecimal value',
+      placeholder: 'e.g. FF00A1',
+      output: $('baseHex'),
+      digitHelp: 'Use only 0–9 and A–F.'
+    }
+  };
+  var BASE_OUTPUT_ORDER = [2, 8, 10, 16];
+
+  function setBaseOutput(base, value) {
+    var output = BASE_INFO[base].output;
+    output.textContent = value;
+    output.classList.toggle('is-empty', value === '—');
+  }
+
+  function clearBaseOutputs() {
+    BASE_OUTPUT_ORDER.forEach(function (base) {
+      setBaseOutput(base, '—');
+    });
+  }
+
+  function applyBaseSelection(base) {
+    baseCurrent = base;
+    baseButtons.forEach(function (button) {
+      var active = Number(button.getAttribute('data-base')) === base;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    baseInputLabel.textContent = BASE_INFO[base].inputLabel;
+    baseInput.placeholder = BASE_INFO[base].placeholder;
+  }
+
+  function parseBaseValue(raw, base) {
+    var text = String(raw).trim();
+    if (text === '') return { empty: true };
+
+    var sign = 1n;
+    var first = text.charAt(0);
+    if (first === '-' || first === '+') {
+      if (first === '-') sign = -1n;
+      text = text.slice(1);
+    }
+    if (text === '') {
+      return { error: 'Enter at least one digit after the sign.' };
+    }
+
+    for (var i = 0; i < text.length; i += 1) {
+      var ch = text.charAt(i);
+      if (/\s/.test(ch)) {
+        return { error: 'Spaces aren’t allowed inside a number. Remove the space and try again.' };
+      }
+      var digit = parseInt(ch, 16);
+      if (isNaN(digit) || digit >= base) {
+        return {
+          error: '“' + ch + '” is not a valid ' + BASE_INFO[base].label.toLowerCase() +
+            ' digit. ' + BASE_INFO[base].digitHelp
+        };
+      }
+    }
+
+    var radix = BigInt(base);
+    var value = 0n;
+    for (var j = 0; j < text.length; j += 1) {
+      value = value * radix + BigInt(parseInt(text.charAt(j), base));
+    }
+    value *= sign;
+
+    var negative = value < 0n;
+    var magnitude = negative ? -value : value;
+    var prefix = negative ? '-' : '';
+
+    return {
+      digits: text.length,
+      binary: prefix + magnitude.toString(2),
+      octal: prefix + magnitude.toString(8),
+      decimal: prefix + magnitude.toString(10),
+      hex: prefix + magnitude.toString(16).toUpperCase()
+    };
+  }
+
+  function updateBase() {
+    var raw = baseInput.value;
+    var info = BASE_INFO[baseCurrent];
+
+    if (raw.trim() === '') {
+      clearBaseOutputs();
+      setStatus(baseStatus, 'Enter a ' + info.label.toLowerCase() + ' value to convert.');
+      return;
+    }
+
+    var parsed = parseBaseValue(raw, baseCurrent);
+    if (parsed.empty) {
+      clearBaseOutputs();
+      setStatus(baseStatus, 'Enter a ' + info.label.toLowerCase() + ' value to convert.');
+      return;
+    }
+    if (parsed.error) {
+      clearBaseOutputs();
+      setStatus(baseStatus, parsed.error, 'error');
+      return;
+    }
+
+    setBaseOutput(2, parsed.binary);
+    setBaseOutput(8, parsed.octal);
+    setBaseOutput(10, parsed.decimal);
+    setBaseOutput(16, parsed.hex);
+    setStatus(
+      baseStatus,
+      'Converted from ' + info.label.toLowerCase() + ' · ' + formatCount(parsed.digits, 'digit') + '.',
+      'ok'
+    );
+  }
+
+  function initBase() {
+    baseButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var base = Number(button.getAttribute('data-base'));
+        if (!BASE_INFO[base]) return;
+        applyBaseSelection(base);
+        updateBase();
+      });
+    });
+
+    baseInput.addEventListener('input', updateBase);
+
+    $('baseClear').addEventListener('click', function () {
+      baseInput.value = '';
+      updateBase();
+      baseInput.focus();
+    });
+
+    applyBaseSelection(10);
+    updateBase();
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Line Sorter & Deduplicator
+   * ------------------------------------------------------------------ */
+
+  var lineInput = $('lineInput');
+  var lineOutput = $('lineOutput');
+  var lineInputMeta = $('lineInputMeta');
+  var lineOutputMeta = $('lineOutputMeta');
+  var lineSort = $('lineSort');
+  var lineDedupe = $('lineDedupe');
+  var lineTrim = $('lineTrim');
+  var lineDropEmpty = $('lineDropEmpty');
+  var lineReverse = $('lineReverse');
+  var lineStatus = $('lineStatus');
+  var lineCollator = new Intl.Collator(undefined, { numeric: false, sensitivity: 'base' });
+
+  function splitLineSorterInput(text) {
+    var normalized = text.replace(/\r\n?/g, '\n');
+    if (normalized === '') return [];
+    var lines = normalized.split('\n');
+    if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+    return lines;
+  }
+
+  function lineNumericValue(line) {
+    var match = /^[ \t]*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/.exec(line);
+    if (!match) return null;
+    var value = Number(match[1]);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  function updateLines() {
+    var inputLines = splitLineSorterInput(lineInput.value);
+    var lines = inputLines.slice();
+
+    if (lineTrim.checked) {
+      lines = lines.map(function (line) { return line.trim(); });
+    }
+    if (lineDropEmpty.checked) {
+      lines = lines.filter(function (line) { return line !== ''; });
+    }
+    if (lineDedupe.checked) {
+      var seen = new Set();
+      lines = lines.filter(function (line) {
+        if (seen.has(line)) return false;
+        seen.add(line);
+        return true;
+      });
+    }
+
+    var sortMode = lineSort.value;
+    var entries = lines.map(function (line, index) {
+      return { line: line, index: index };
+    });
+
+    if (sortMode === 'az' || sortMode === 'za') {
+      var direction = sortMode === 'za' ? -1 : 1;
+      entries.sort(function (a, b) {
+        var compared = lineCollator.compare(a.line, b.line);
+        if (compared === 0) compared = a.index - b.index;
+        return compared * direction;
+      });
+    } else if (sortMode === 'numeric') {
+      entries.sort(function (a, b) {
+        var aNumber = lineNumericValue(a.line);
+        var bNumber = lineNumericValue(b.line);
+        if (aNumber !== null && bNumber !== null) {
+          if (aNumber !== bNumber) return aNumber - bNumber;
+        } else if (aNumber !== null) {
+          return -1;
+        } else if (bNumber !== null) {
+          return 1;
+        } else {
+          var compared = lineCollator.compare(a.line, b.line);
+          if (compared !== 0) return compared;
+        }
+        return a.index - b.index;
+      });
+    } else if (sortMode === 'length') {
+      entries.sort(function (a, b) {
+        if (a.line.length !== b.line.length) return a.line.length - b.line.length;
+        return a.index - b.index;
+      });
+    }
+
+    lines = entries.map(function (entry) { return entry.line; });
+    if (lineReverse.checked) lines.reverse();
+
+    lineOutput.value = lines.join('\n');
+    lineInputMeta.textContent = formatCount(inputLines.length, 'line');
+    lineOutputMeta.textContent = formatCount(lines.length, 'line');
+
+    if (inputLines.length === 0) {
+      setStatus(lineStatus, 'Paste some lines to get started.');
+    } else {
+      setStatus(
+        lineStatus,
+        formatCount(inputLines.length, 'input line') + ' → ' + formatCount(lines.length, 'output line') + '.'
+      );
+    }
+  }
+
+  function initLines() {
+    lineInput.addEventListener('input', updateLines);
+    [lineSort, lineDedupe, lineTrim, lineDropEmpty, lineReverse].forEach(function (control) {
+      control.addEventListener('change', updateLines);
+    });
+
+    $('lineClear').addEventListener('click', function () {
+      lineInput.value = '';
+      updateLines();
+      lineInput.focus();
+    });
+
+    updateLines();
+  }
+
+  /* ------------------------------------------------------------------ *
    * UUID Generator
    * ------------------------------------------------------------------ */
 
@@ -3918,6 +4211,8 @@
   initDiff();
   initRegex();
   initMarkdown();
+  initBase();
+  initLines();
   initUuid();
   initTimestamp();
   initColor();

@@ -45,6 +45,8 @@
       <symbol id="i-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.5 1.5"/><path d="m5 3-2 2M19 3l2 2"/><path d="m7 20-2 1M17 20l2 1"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
       <symbol id="i-markdown" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6 15V9l2.5 3L11 9v6"/><path d="M16 9v6"/><path d="m14 13 2 2 2-2"/></symbol>
+      <symbol id="i-calculator" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18.5h.01M12 18.5h.01M16 18.5h.01"/></symbol>
+      <symbol id="i-sort" viewBox="0 0 24 24"><path d="M4 6h9M4 12h7M4 18h5"/><path d="M18 5v14"/><path d="m15 16 3 3 3-3"/></symbol>
       <symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
       <symbol id="i-circle-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.2h.01"/></symbol>
     </defs>
@@ -95,6 +97,14 @@
         <a class="nav-item" href="#markdown" data-tool="markdown">
           <svg class="icon" aria-hidden="true"><use href="#i-markdown"></use></svg>
           <span>Markdown Preview</span>
+        </a>
+        <a class="nav-item" href="#base" data-tool="base">
+          <svg class="icon" aria-hidden="true"><use href="#i-calculator"></use></svg>
+          <span>Base Converter</span>
+        </a>
+        <a class="nav-item" href="#lines" data-tool="lines">
+          <svg class="icon" aria-hidden="true"><use href="#i-sort"></use></svg>
+          <span>Line Sorter</span>
         </a>
         <a class="nav-item" href="#uuid" data-tool="uuid">
           <svg class="icon" aria-hidden="true"><use href="#i-hash"></use></svg>
@@ -688,6 +698,155 @@
             </div>
 
             <textarea id="markdownHtml" class="sr-only" readonly tabindex="-1" aria-hidden="true"></textarea>
+          </div>
+        </section>
+
+        <!-- Number Base Converter -->
+        <section class="tool-panel" id="panel-base" data-panel="base" aria-label="Number Base Converter" hidden>
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <div class="segmented base-segmented" role="group" aria-label="Input base">
+                  <button class="segmented-btn" type="button" data-base="2" aria-pressed="false">Binary</button>
+                  <button class="segmented-btn" type="button" data-base="8" aria-pressed="false">Octal</button>
+                  <button class="segmented-btn is-active" type="button" data-base="10" aria-pressed="true">Decimal</button>
+                  <button class="segmented-btn" type="button" data-base="16" aria-pressed="false">Hex</button>
+                </div>
+              </div>
+              <button class="btn btn-ghost" id="baseClear" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                <span>Clear</span>
+              </button>
+            </div>
+
+            <div class="base-field">
+              <label class="field-label" for="baseInput" id="baseInputLabel">Decimal value</label>
+              <input id="baseInput" class="input base-input" type="text" inputmode="text" spellcheck="false" autocomplete="off" autocapitalize="characters" autocorrect="off" placeholder="e.g. 12345" aria-describedby="baseStatus baseHint">
+              <p class="hint base-hint" id="baseHint">Whole numbers of any size are converted exactly with BigInt — no rounding. A leading minus sign is supported.</p>
+            </div>
+
+            <div class="base-outputs" role="group" aria-label="Converted values">
+              <div class="base-output-row">
+                <div class="base-output-head">
+                  <span class="base-tag">BIN</span>
+                  <span class="base-output-name">Binary · base 2</span>
+                  <button class="chip-btn" type="button" data-copy-target="baseBinary" aria-label="Copy binary value">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code class="base-output-value is-empty" id="baseBinary">—</code>
+              </div>
+
+              <div class="base-output-row">
+                <div class="base-output-head">
+                  <span class="base-tag">OCT</span>
+                  <span class="base-output-name">Octal · base 8</span>
+                  <button class="chip-btn" type="button" data-copy-target="baseOctal" aria-label="Copy octal value">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code class="base-output-value is-empty" id="baseOctal">—</code>
+              </div>
+
+              <div class="base-output-row">
+                <div class="base-output-head">
+                  <span class="base-tag">DEC</span>
+                  <span class="base-output-name">Decimal · base 10</span>
+                  <button class="chip-btn" type="button" data-copy-target="baseDecimal" aria-label="Copy decimal value">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code class="base-output-value is-empty" id="baseDecimal">—</code>
+              </div>
+
+              <div class="base-output-row">
+                <div class="base-output-head">
+                  <span class="base-tag">HEX</span>
+                  <span class="base-output-name">Hexadecimal · base 16</span>
+                  <button class="chip-btn" type="button" data-copy-target="baseHex" aria-label="Copy hexadecimal value">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <code class="base-output-value is-empty" id="baseHex">—</code>
+              </div>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="baseStatus" role="status" aria-live="polite">Enter a value to convert.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Line Sorter & Deduplicator -->
+        <section class="tool-panel" id="panel-lines" data-panel="lines" aria-label="Line Sorter and Deduplicator" hidden>
+          <div class="card">
+            <div class="line-controls">
+              <label class="inline-field line-sort-field" for="lineSort">
+                <span>Sort</span>
+                <select id="lineSort">
+                  <option value="az">A → Z</option>
+                  <option value="za">Z → A</option>
+                  <option value="numeric">Numeric</option>
+                  <option value="length">Length (shortest first)</option>
+                </select>
+              </label>
+
+              <div class="line-toggles" role="group" aria-label="Line options">
+                <label class="check-field" for="lineDedupe">
+                  <input id="lineDedupe" type="checkbox">
+                  <span>Remove duplicates</span>
+                </label>
+                <label class="check-field" for="lineTrim">
+                  <input id="lineTrim" type="checkbox">
+                  <span>Trim whitespace</span>
+                </label>
+                <label class="check-field" for="lineDropEmpty">
+                  <input id="lineDropEmpty" type="checkbox">
+                  <span>Drop empty lines</span>
+                </label>
+                <label class="check-field" for="lineReverse">
+                  <input id="lineReverse" type="checkbox">
+                  <span>Reverse order</span>
+                </label>
+              </div>
+
+              <button class="btn btn-ghost line-clear-btn" id="lineClear" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                <span>Clear</span>
+              </button>
+            </div>
+
+            <div class="editor-grid editor-grid-even">
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="lineInput">Input</label>
+                  <span class="pane-meta" id="lineInputMeta">0 lines</span>
+                </div>
+                <textarea id="lineInput" class="code-area line-area" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="Paste lines here, one per line…" aria-describedby="lineStatus"></textarea>
+              </div>
+
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="lineOutput">Output</label>
+                  <span class="pane-head-side">
+                    <span class="pane-meta" id="lineOutputMeta">0 lines</span>
+                    <button class="chip-btn" type="button" data-copy-target="lineOutput" aria-label="Copy processed lines">
+                      <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                      <span>Copy</span>
+                    </button>
+                  </span>
+                </div>
+                <textarea id="lineOutput" class="code-area line-area" spellcheck="false" readonly placeholder="The sorted, deduplicated lines will appear here…" aria-label="Processed lines"></textarea>
+              </div>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="lineStatus" role="status" aria-live="polite">Paste some lines to get started.</span>
+            </div>
           </div>
         </section>
 

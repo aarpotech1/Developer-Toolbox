@@ -1800,6 +1800,151 @@ select:focus-visible,
   line-height: 1.5;
 }
 
+/* Line Sorter & Deduplicator */
+
+.line-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.line-sort-field select {
+  height: 36px;
+}
+
+.line-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  min-width: 0;
+}
+
+.line-toggles .check-field {
+  height: 34px;
+  font-size: 12.5px;
+}
+
+.line-clear-btn {
+  margin-left: auto;
+}
+
+.code-area.line-area {
+  height: clamp(300px, 46vh, 480px);
+  min-height: 240px;
+}
+
+.line-output-head-side,
+.pane-head-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Number Base Converter */
+
+.base-segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 520px;
+  max-width: 100%;
+}
+
+.base-segmented .segmented-btn {
+  padding: 0 8px;
+}
+
+.base-field {
+  margin-bottom: 18px;
+}
+
+.base-field > .field-label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.base-input {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  letter-spacing: 0.02em;
+}
+
+.base-hint {
+  margin-top: 8px;
+}
+
+.base-outputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.base-output-row {
+  padding: 12px 14px 13px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.base-output-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 7px;
+}
+
+.base-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 22px;
+  padding: 0 7px;
+  flex: 0 0 auto;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.base-output-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.base-output-value {
+  display: block;
+  min-height: 1.65em;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  user-select: all;
+}
+
+.base-output-value.is-empty {
+  color: var(--faint);
+}
+
 /* Markdown Previewer */
 
 .markdown-toolbar {
@@ -2815,6 +2960,19 @@ select:focus-visible,
 }
 
 @media (max-width: 560px) {
+  .line-clear-btn {
+    margin-left: 0;
+  }
+
+  .base-segmented .segmented-btn {
+    padding: 0 4px;
+    font-size: 11.5px;
+  }
+
+  .base-input {
+    font-size: 20px;
+  }
+
   .markdown-body {
     padding: 17px 16px 22px;
     font-size: 14px;
