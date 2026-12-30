@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="A fast, private toolbox of everyday developer utilities: JSON formatting, Base64, UUIDs, timestamps, and color conversion. Everything runs in your browser.">
+  <meta name="color-scheme" content="dark light">
+  <title>Developer Toolbox</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('devtoolbox-theme');
+        var light = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.dataset.theme = saved || (light ? 'light' : 'dark');
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-json" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1"/><path d="M16 3h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/></symbol>
+      <symbol id="i-binary" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m13.5 5-3 14"/></symbol>
+      <symbol id="i-hash" viewBox="0 0 24 24"><path d="M5 9h14"/><path d="M5 15h14"/><path d="M10 4 8 20"/><path d="M16 4l-2 16"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H12a2 2 0 0 1 0-4h4a5 5 0 0 0 5-5c0-2.2-4-4-9-4Z"/><circle cx="7.5" cy="10.5" r=".8"/><circle cx="10.5" cy="7" r=".8"/><circle cx="15" cy="7.5" r=".8"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8 7.5 9.5 4.3-1.5 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 8.5A7 7 0 0 1 18.8 10M17.9 15.5A7 7 0 0 1 5.2 14"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    </defs>
+  </svg>
+
+  <button class="skip-link" id="skipLink" type="button">Skip to tool</button>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#json" aria-label="Developer Toolbox home">
+        <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-binary"></use></svg></span>
+        <span class="brand-copy">
+          <strong>Developer Toolbox</strong>
+          <span>Everyday utilities</span>
+        </span>
+      </a>
+
+      <nav class="tool-nav" aria-label="Tools">
+        <span class="nav-label">Tools</span>
+        <a class="nav-item" href="#json" data-tool="json">
+          <svg class="icon" aria-hidden="true"><use href="#i-json"></use></svg>
+          <span>JSON Formatter</span>
+        </a>
+        <a class="nav-item" href="#base64" data-tool="base64">
+          <svg class="icon" aria-hidden="true"><use href="#i-binary"></use></svg>
+          <span>Base64</span>
+        </a>
+        <a class="nav-item" href="#uuid" data-tool="uuid">
+          <svg class="icon" aria-hidden="true"><use href="#i-hash"></use></svg>
+          <span>UUID Generator</span>
+        </a>
+        <a class="nav-item" href="#timestamp" data-tool="timestamp">
+          <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+          <span>Timestamps</span>
+        </a>
+        <a class="nav-item" href="#color" data-tool="color">
+          <svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>
+          <span>Color Converter</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <span class="local-note">
+          <svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>
+          <span>Runs locally in your browser. Nothing is uploaded.</span>
+        </span>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-copy">
+          <p class="eyebrow">Developer Toolbox</p>
+          <h1 id="pageTitle">JSON Formatter</h1>
+          <p class="page-description" id="pageDescription">Format, validate, and minify JSON in a click.</p>
+        </div>
+        <button class="icon-btn theme-toggle" id="themeToggle" type="button" aria-label="Switch to light theme" title="Toggle color theme">
+          <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+          <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+        </button>
+      </header>
+
+      <main class="tool-stage" id="main" tabindex="-1">
+
+        <!-- JSON Formatter -->
+        <section class="tool-panel" id="panel-json" data-panel="json" aria-label="JSON Formatter" hidden>
+          <div class="card">
+            <div class="toolbar">
+              <div class="toolbar-group">
+                <button class="btn btn-primary" id="jsonFormat" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg>
+                  <span>Format</span>
+                </button>
+                <button class="btn" id="jsonMinify" type="button">Minify</button>
+                <button class="btn btn-ghost" id="jsonSample" type="button">Load sample</button>
+                <button class="btn btn-ghost" id="jsonClear" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                  <span>Clear</span>
+                </button>
+              </div>
+              <label class="inline-field" for="jsonIndent">
+                <span>Indent</span>
+                <select id="jsonIndent">
+                  <option value="2">2 spaces</option>
+                  <option value="4">4 spaces</option>
+                  <option value="tab">Tab</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="editor-grid editor-grid-even">
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="jsonInput">Input</label>
+                  <span class="pane-meta" id="jsonInputMeta">0 characters</span>
+                </div>
+                <textarea id="jsonInput" class="code-area" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='Paste JSON here, for example:{"hello":"world"}' aria-describedby="jsonStatus"></textarea>
+              </div>
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="jsonOutput">Output</label>
+                  <button class="chip-btn" type="button" data-copy-target="jsonOutput" aria-label="Copy JSON output">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <textarea id="jsonOutput" class="code-area" spellcheck="false" readonly placeholder="Formatted JSON will appear here…" aria-label="JSON output"></textarea>
+              </div>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="jsonStatus" role="status" aria-live="polite">Ready when you are.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Base64 -->
+        <section class="tool-panel" id="panel-base64" data-panel="base64" aria-label="Base64 Encoder and Decoder" hidden>
+          <div class="card">
+            <div class="toolbar">
+              <div class="segmented" role="group" aria-label="Conversion direction">
+                <button class="segmented-btn is-active" type="button" data-b64-mode="encode" aria-pressed="true">Encode</button>
+                <button class="segmented-btn" type="button" data-b64-mode="decode" aria-pressed="false">Decode</button>
+              </div>
+              <div class="toolbar-group">
+                <button class="btn btn-ghost" id="b64Swap" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-swap"></use></svg>
+                  <span>Swap</span>
+                </button>
+                <button class="btn btn-ghost" id="b64Clear" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+                  <span>Clear</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="editor-grid editor-grid-even">
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="b64Input" id="b64InputLabel">Plain text</label>
+                  <span class="pane-meta" id="b64InputMeta">0 characters</span>
+                </div>
+                <textarea id="b64Input" class="code-area code-area-short" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Type or paste text to encode…" aria-describedby="b64Status"></textarea>
+              </div>
+              <div class="editor-pane">
+                <div class="pane-head">
+                  <label for="b64Output" id="b64OutputLabel">Base64 output</label>
+                  <button class="chip-btn" type="button" data-copy-target="b64Output" aria-label="Copy Base64 output">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <textarea id="b64Output" class="code-area code-area-short" spellcheck="false" readonly placeholder="Base64 output will appear here…" aria-label="Base64 output"></textarea>
+              </div>
+            </div>
+
+            <div class="action-row">
+              <button class="btn btn-primary" id="b64Run" type="button">
+                <span id="b64RunLabel">Encode to Base64</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+              </button>
+              <span class="hint">UTF-8 safe · works entirely offline</span>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="b64Status" role="status" aria-live="polite">Ready when you are.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- UUID Generator -->
+        <section class="tool-panel" id="panel-uuid" data-panel="uuid" aria-label="UUID Generator" hidden>
+          <div class="card">
+            <div class="uuid-controls">
+              <label class="field" for="uuidCount">
+                <span class="field-label">How many?</span>
+                <input class="input" id="uuidCount" type="number" min="1" max="100" step="1" value="5" inputmode="numeric">
+              </label>
+              <label class="check-field" for="uuidUppercase">
+                <input id="uuidUppercase" type="checkbox">
+                <span>Uppercase</span>
+              </label>
+              <label class="check-field" for="uuidHyphens">
+                <input id="uuidHyphens" type="checkbox" checked>
+                <span>Include hyphens</span>
+              </label>
+              <button class="btn btn-primary uuid-generate" id="uuidGenerate" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+                <span>Generate</span>
+              </button>
+            </div>
+
+            <div class="uuid-output-head">
+              <div>
+                <span class="field-label">Generated UUIDs</span>
+                <span class="pane-meta" id="uuidSummary">5 version 4 UUIDs</span>
+              </div>
+              <button class="chip-btn" type="button" data-copy-target="uuidOutput" aria-label="Copy all UUIDs">
+                <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                <span>Copy all</span>
+              </button>
+            </div>
+
+            <ul class="uuid-list" id="uuidList" aria-label="Generated UUIDs"></ul>
+            <textarea id="uuidOutput" class="sr-only" readonly tabindex="-1" aria-hidden="true"></textarea>
+            <div class="status-row">
+              <span class="status" id="uuidStatus" role="status" aria-live="polite">Freshly generated in your browser.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Timestamps -->
+        <section class="tool-panel" id="panel-timestamp" data-panel="timestamp" aria-label="Timestamp Converter" hidden>
+          <div class="card now-card">
+            <div class="now-head">
+              <div class="now-title">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span class="field-label">Right now</span>
+              </div>
+              <span class="pane-meta" id="nowZone">Local time zone</span>
+            </div>
+            <div class="now-grid">
+              <div class="now-stat">
+                <span class="stat-label">Unix seconds</span>
+                <div class="stat-value-row">
+                  <code class="stat-value" id="nowSeconds">—</code>
+                  <button class="icon-btn icon-btn-sm" type="button" data-copy-target="nowSeconds" aria-label="Copy current Unix seconds" title="Copy">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="now-stat">
+                <span class="stat-label">Unix milliseconds</span>
+                <div class="stat-value-row">
+                  <code class="stat-value" id="nowMillis">—</code>
+                  <button class="icon-btn icon-btn-sm" type="button" data-copy-target="nowMillis" aria-label="Copy current Unix milliseconds" title="Copy">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="now-stat now-stat-wide">
+                <span class="stat-label">Local date &amp; time</span>
+                <div class="stat-value-row">
+                  <code class="stat-value stat-value-date" id="nowLocal">—</code>
+                  <button class="icon-btn icon-btn-sm" type="button" data-copy-target="nowLocal" aria-label="Copy current local date and time" title="Copy">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="split-grid">
+            <div class="card">
+              <div class="card-heading">
+                <span class="card-step">01</span>
+                <div>
+                  <h2>Timestamp to date</h2>
+                  <p>Paste a Unix timestamp. Seconds and milliseconds are detected automatically.</p>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="tsInput">Unix timestamp</label>
+                <div class="input-with-btn">
+                  <input class="input code-input" id="tsInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="e.g. 1735689600" aria-describedby="tsStatus">
+                  <button class="btn btn-ghost" id="tsNow" type="button">Use now</button>
+                </div>
+              </div>
+              <div class="result-list" aria-live="polite">
+                <div class="result-row">
+                  <span class="result-label">ISO 8601 (UTC)</span>
+                  <div class="result-value-row">
+                    <code class="result-value" id="tsIso">—</code>
+                    <button class="icon-btn icon-btn-sm" type="button" data-copy-target="tsIso" aria-label="Copy ISO date" title="Copy">
+                      <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="result-row">
+                  <span class="result-label">Local time</span>
+                  <div class="result-value-row">
+                    <code class="result-value" id="tsLocal">—</code>
+                    <button class="icon-btn icon-btn-sm" type="button" data-copy-target="tsLocal" aria-label="Copy local date" title="Copy">
+                      <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="result-row">
+                  <span class="result-label">Relative</span>
+                  <code class="result-value" id="tsRelative">—</code>
+                </div>
+              </div>
+              <span class="status" id="tsStatus" role="status" aria-live="polite"></span>
+            </div>
+
+            <div class="card">
+              <div class="card-heading">
+                <span class="card-step">02</span>
+                <div>
+                  <h2>Date to timestamp</h2>
+                  <p>Pick a local date and time to get its Unix equivalents and UTC form.</p>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="dateInput">Local date &amp; time</label>
+                <div class="input-with-btn">
+                  <input class="input code-input" id="dateInput" type="datetime-local" step="1">
+                  <button class="btn btn-ghost" id="dateNow" type="button">Use now</button>
+                </div>
+              </div>
+              <div class="result-list" aria-live="polite">
+                <div class="result-row">
+                  <span class="result-label">Unix seconds</span>
+                  <div class="result-value-row">
+                    <code class="result-value" id="dateSeconds">—</code>
+                    <button class="icon-btn icon-btn-sm" type="button" data-copy-target="dateSeconds" aria-label="Copy Unix seconds" title="Copy">
+                      <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="result-row">
+                  <span class="result-label">Unix milliseconds</span>
+                  <div class="result-value-row">
+                    <code class="result-value" id="dateMillis">—</code>
+                    <button class="icon-btn icon-btn-sm" type="button" data-copy-target="dateMillis" aria-label="Copy Unix milliseconds" title="Copy">
+                      <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="result-row">
+                  <span class="result-label">ISO 8601 (UTC)</span>
+                  <div class="result-value-row">
+                    <code class="result-value" id="dateIso">—</code>
+                    <button class="icon-btn icon-btn-sm" type="button" data-copy-target="dateIso" aria-label="Copy ISO date" title="Copy">
+                      <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <span class="status" id="dateStatus" role="status" aria-live="polite"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Color Converter -->
+        <section class="tool-panel" id="panel-color" data-panel="color" aria-label="Color Converter" hidden>
+          <div class="card">
+            <div class="color-top">
+              <div class="color-preview" id="colorPreview" aria-hidden="true"></div>
+              <div class="color-pick">
+                <label class="field-label" for="colorInput">HEX, RGB, or HSL value</label>
+                <div class="color-input-row">
+                  <input class="input code-input color-text-input" id="colorInput" type="text" value="#6366F1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="#6366F1, rgb(99 102 241), hsl(239 84% 67%)" aria-describedby="colorStatus">
+                  <label class="color-picker-wrap" for="colorPicker">
+                    <input id="colorPicker" type="color" value="#6366f1" aria-label="Pick a color">
+                    <span class="color-picker-btn">
+                      <svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>
+                      <span>Pick</span>
+                    </span>
+                  </label>
+                </div>
+                <p class="hint">Accepts HEX, RGB(A), and HSL(A). Alpha is preserved.</p>
+              </div>
+            </div>
+
+            <div class="color-swatches" aria-hidden="true">
+              <span class="swatch" id="swatchHex" title="HEX"></span>
+              <span class="swatch" id="swatchRgb" title="RGB"></span>
+              <span class="swatch" id="swatchHsl" title="HSL"></span>
+              <span class="swatch" id="swatchHsv" title="HSV"></span>
+            </div>
+
+            <div class="result-list color-results" aria-live="polite">
+              <div class="result-row">
+                <span class="result-label">HEX</span>
+                <div class="result-value-row">
+                  <code class="result-value" id="colorHex">#6366F1</code>
+                  <button class="icon-btn icon-btn-sm" type="button" data-copy-target="colorHex" aria-label="Copy HEX value" title="Copy">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="result-row">
+                <span class="result-label">RGB</span>
+                <div class="result-value-row">
+                  <code class="result-value" id="colorRgb">rgb(99, 102, 241)</code>
+                  <button class="icon-btn icon-btn-sm" type="button" data-copy-target="colorRgb" aria-label="Copy RGB value" title="Copy">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="result-row">
+                <span class="result-label">HSL</span>
+                <div class="result-value-row">
+                  <code class="result-value" id="colorHsl">hsl(239, 84%, 67%)</code>
+                  <button class="icon-btn icon-btn-sm" type="button" data-copy-target="colorHsl" aria-label="Copy HSL value" title="Copy">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="result-row">
+                <span class="result-label">HSV</span>
+                <div class="result-value-row">
+                  <code class="result-value" id="colorHsv">hsv(239, 59%, 95%)</code>
+                  <button class="icon-btn icon-btn-sm" type="button" data-copy-target="colorHsv" aria-label="Copy HSV value" title="Copy">
+                    <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="status-row">
+              <span class="status" id="colorStatus" role="status" aria-live="polite">Ready when you are.</span>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
